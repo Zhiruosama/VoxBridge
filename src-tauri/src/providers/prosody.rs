@@ -141,7 +141,7 @@ mod transport_tests {
             None,
             &super::super::TranslationContext::default(),
             None,
-            Some(&history),
+            Some(super::super::ExpressionRequest::Speech(&history)),
             super::super::TRANSLATION_TIMEOUT,
         )
         .await
@@ -173,6 +173,11 @@ mod transport_tests {
             let requests = worker.join().unwrap();
             assert_eq!(requests.len(), 2);
             assert!(requests[1].get("response_format").is_none());
+            assert_eq!(requests[0]["messages"][1], requests[1]["messages"][1]);
+            assert!(requests[1]["messages"][0]["content"]
+                .as_str()
+                .unwrap()
+                .contains("Preserve who acts"));
         }
     }
 }

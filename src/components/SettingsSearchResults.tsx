@@ -21,6 +21,7 @@ const groups: [string, string, string[]][] = [
       'Enter 操作',
       '语音暂停快捷键',
       '语音内容',
+      '发言翻译上下文',
       '上下文语气',
       '默认语音输出',
     ],
