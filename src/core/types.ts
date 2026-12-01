@@ -2,6 +2,7 @@ export type Stage = 'asr' | 'translation' | 'tts';
 export type Adapter =
   | 'openai_chat_completions'
   | 'minimax_tts_ws'
+  | 'doubao_tts_http'
   | 'openai_audio_speech'
   | 'openai_audio_transcriptions'
   | 'qwen_chat_asr'
