@@ -46,6 +46,7 @@
     "allow-toggle-speech-playback",
     "allow-configure-playback-shortcut",
     "allow-set-speech-monitoring",
+    "allow-set-speech-send-volume",
     "allow-open-virtual-mic-installer",
     "allow-publish-overlay",
     "allow-read-overlay",

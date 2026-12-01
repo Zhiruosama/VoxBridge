@@ -79,6 +79,7 @@ describe('native command permission integration', () => {
       'discard_prepared_speech',
       'toggle_speech_playback',
       'configure_playback_shortcut',
+      'set_speech_send_volume',
     ]) {
       const permission = `allow-${command.replaceAll('_', '-')}`;
       expect(main.permissions).toContain(permission);

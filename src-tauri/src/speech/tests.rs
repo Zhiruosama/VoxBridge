@@ -75,6 +75,7 @@ fn endpoint_and_routing_reject_unsafe_configuration() {
         preview_device_id: "speakers".into(),
         send_device_id: "virtual".into(),
         monitor_enabled: false,
+        send_volume: default_send_volume(),
     };
     assert_eq!(routing.destination(&Route::Preview).unwrap(), "speakers");
     assert_eq!(routing.destination(&Route::Send).unwrap(), "virtual");
@@ -391,13 +392,13 @@ async fn minimax_rejects_failed_handshake_without_echoing_message() {
 fn monitoring_is_live_request_scoped_and_early_overrides_are_bounded() {
     let state = SpeechState::default();
     state.set_monitoring("first", false).unwrap();
-    let first = state.begin_monitor("first", true).unwrap();
+    let first = state.begin_playback("first", true, None).unwrap();
     assert!(!first.active.monitor.load(Ordering::SeqCst));
     state.set_monitoring("first", true).unwrap();
     assert!(first.active.monitor.load(Ordering::SeqCst));
     assert!(!first.active.token.is_cancelled());
     drop(first);
-    let next = state.begin_monitor("next", false).unwrap();
+    let next = state.begin_playback("next", false, None).unwrap();
     state.set_monitoring("first", true).unwrap();
     assert!(!next.active.monitor.load(Ordering::SeqCst));
     for n in 0..100 {
@@ -426,6 +427,7 @@ fn system_defaults_are_valid_for_both_routes_with_or_without_monitoring() {
             preview_device_id: crate::platform::SYSTEM_DEFAULT_OUTPUT.into(),
             send_device_id: crate::platform::SYSTEM_DEFAULT_OUTPUT.into(),
             monitor_enabled: enabled,
+            send_volume: default_send_volume(),
         };
         assert_eq!(
             routing.destination(&Route::Preview).unwrap(),
