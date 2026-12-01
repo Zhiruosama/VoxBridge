@@ -38,6 +38,7 @@ export const defaults: Settings = {
   mainWindowCloseBehavior: 'hide',
   automaticUpdates: false,
   captionLayout: 'sentence',
+  subtitleContextMode: 'standard',
   captionColors: { ...captionColorDefaults },
   captionSpacing: 15,
   textTranslationOpacity: textPanelOpacity(undefined),
@@ -309,6 +310,7 @@ export function parseSettings(value: unknown): Settings {
   return {
     schemaVersion: 1,
     captionLayout: input.captionLayout === 'paragraph' ? 'paragraph' : 'sentence',
+    subtitleContextMode: input.subtitleContextMode === 'conversation' ? 'conversation' : 'standard',
     mainWindowCloseBehavior: input.mainWindowCloseBehavior === 'quit' ? 'quit' : 'hide',
     automaticUpdates: input.automaticUpdates === true,
     captionColors: parseCaptionColors(input.captionColors),

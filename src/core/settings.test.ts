@@ -31,6 +31,17 @@ describe('settings recovery', () => {
     vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem });
     return { values, setItem };
   }
+  it('defaults existing settings to standard subtitle context and persists conversation mode', () => {
+    const { values } = storage();
+    const { subtitleContextMode: _, ...legacy } = defaults;
+    values.set('voxbridge.settings.v1', JSON.stringify(legacy));
+    expect(loadSettings().subtitleContextMode).toBe('standard');
+    expect(parseSettings({ ...legacy, subtitleContextMode: 'unknown' }).subtitleContextMode).toBe(
+      'standard',
+    );
+    saveSettings({ ...loadSettings(), subtitleContextMode: 'conversation' });
+    expect(loadSettings().subtitleContextMode).toBe('conversation');
+  });
   it('retains configured profiles and routing when the main record is missing or corrupt', () => {
     const { values } = storage();
     const configured = structuredClone(defaults);

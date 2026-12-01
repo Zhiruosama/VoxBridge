@@ -87,6 +87,7 @@ export interface ComposerSettings {
   output: 'source' | 'translation';
   route: 'preview' | 'send';
 }
+export type SubtitleContextMode = 'standard' | 'conversation';
 export interface Settings {
   uiLanguage: 'zh-CN' | 'en' | 'ru';
   schemaVersion: 1;
@@ -99,6 +100,7 @@ export interface Settings {
   mainWindowCloseBehavior: 'hide' | 'quit';
   automaticUpdates: boolean;
   captionLayout: import('./caption-layout').CaptionLayout;
+  subtitleContextMode: SubtitleContextMode;
   captionColors: { recognition: string; expression: string };
   textTranslationOpacity: number;
   textOverlay: import('./text-overlay').TextOverlayAppearance;
