@@ -162,7 +162,11 @@ export default function NicknameEditor({
                 <button type="button" className="subtle" onClick={() => setEdit(null)}>
                   {t('取消')}
                 </button>
-                <button type="submit" disabled={!validNickname(name) || duplicate}>
+                <button
+                  className="primary"
+                  type="submit"
+                  disabled={!validNickname(name) || duplicate}
+                >
                   {t('完成')}
                 </button>
               </footer>
@@ -173,7 +177,7 @@ export default function NicknameEditor({
                 {t('填写语音里实际叫的名字。翻译时会参考当前原文中匹配的昵称。')}
               </p>
               <div className="nickname-toolbar">
-                <label className="nickname-search">
+                <label className="settings-search nickname-search">
                   <Search size={15} aria-hidden="true" />
                   <input
                     ref={search}
@@ -237,40 +241,40 @@ export default function NicknameEditor({
               {!visible.length && (
                 <p className="nickname-empty">{t(needle ? '没有匹配的昵称' : '还没有添加昵称')}</p>
               )}
-              <footer className="nickname-dialog-footer">
-                <span role="status">
-                  {matches.length
-                    ? t(
-                        '第 {0}–{1} 条，共 {2} 条',
-                        first + 1,
-                        first + visible.length,
-                        matches.length,
-                      )
-                    : null}
-                </span>
-                {pageCount > 1 && (
-                  <div className="nickname-pagination">
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={t('上一页')}
-                      disabled={currentPage === 0}
-                      onClick={() => setPage(currentPage - 1)}
-                    >
-                      <ChevronLeft size={17} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={t('下一页')}
-                      disabled={currentPage + 1 >= pageCount}
-                      onClick={() => setPage(currentPage + 1)}
-                    >
-                      <ChevronRight size={17} />
-                    </button>
-                  </div>
-                )}
-              </footer>
+              {matches.length > 0 && (
+                <footer className="nickname-dialog-footer">
+                  <span role="status">
+                    {t(
+                      '第 {0}–{1} 条，共 {2} 条',
+                      first + 1,
+                      first + visible.length,
+                      matches.length,
+                    )}
+                  </span>
+                  {pageCount > 1 && (
+                    <div className="nickname-pagination">
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={t('上一页')}
+                        disabled={currentPage === 0}
+                        onClick={() => setPage(currentPage - 1)}
+                      >
+                        <ChevronLeft size={17} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={t('下一页')}
+                        disabled={currentPage + 1 >= pageCount}
+                        onClick={() => setPage(currentPage + 1)}
+                      >
+                        <ChevronRight size={17} />
+                      </button>
+                    </div>
+                  )}
+                </footer>
+              )}
               <p className="nickname-dialog-note">
                 {t('关闭后，点击设置页的「保存更改」应用昵称表。')}
               </p>

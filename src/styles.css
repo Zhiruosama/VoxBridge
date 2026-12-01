@@ -1448,7 +1448,7 @@ nav button[aria-current='page'] {
   padding: 0;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-panel);
   background: var(--raised);
   color: var(--text);
   box-shadow: 0 18px 52px #0006;
@@ -1490,43 +1490,17 @@ nav button[aria-current='page'] {
   color: var(--muted);
   font-size: 12px;
 }
-.nickname-search {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  background: var(--bg);
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-.nickname-search:focus-within {
-  border-color: var(--composer-focus-border);
-}
-.nickname-search input {
-  width: 100%;
-  min-width: 0;
-  padding-inline: 0;
-  border: 0;
-  background: transparent;
-  outline: none;
-}
-.nickname-search input:focus-visible {
-  outline: none;
-}
-.nickname-search > svg {
-  flex: none;
-}
 .nickname-toolbar > button {
   flex: none;
-  white-space: nowrap;
+  align-self: stretch;
 }
 .nickname-list {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.nickname-list:empty {
+  display: none;
 }
 .nickname-row {
   display: grid;
@@ -1571,12 +1545,18 @@ nav button[aria-current='page'] {
   gap: 4px;
   font-size: 13px;
 }
+.nickname-hotword-option label {
+  flex-direction: row;
+  justify-self: start;
+  color: var(--text);
+}
 .nickname-hotword-option input[type='checkbox'] {
   flex: none;
   width: 16px;
   height: 16px;
   min-height: 0;
   margin: 0;
+  accent-color: var(--accent);
 }
 .nickname-hotword-option p {
   padding-inline-start: 24px;
@@ -3608,6 +3588,17 @@ input[type='range']:focus-visible::-moz-range-thumb {
 .settings-search input[type='search']:focus {
   outline: none;
   box-shadow: none;
+}
+.settings-search.nickname-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+}
+.settings-search.nickname-search:focus-within {
+  border-color: var(--focus);
 }
 .settings-results {
   display: grid;
