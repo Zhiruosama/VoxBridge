@@ -130,7 +130,12 @@ export class SendQueue {
     const promise = new Promise<'completed' | 'stopped'>((resolve) =>
       this.jobs.push({
         id: input.id,
-        input: { ...input, settings, conversation: structuredClone(input.conversation ?? []) },
+        input: {
+          ...input,
+          settings,
+          conversation: structuredClone(input.conversation ?? []),
+          previousUtterances: [...(input.previousUtterances ?? [])],
+        },
         callbacks,
         status: 'queued',
         error: '',

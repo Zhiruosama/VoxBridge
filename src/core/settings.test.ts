@@ -373,6 +373,7 @@ describe('provider profiles', () => {
       }).composer,
     ).toEqual({
       asrLanguage: '自动识别',
+      outgoingContext: true,
       voiceInputMode: 'dictate',
       enterAction: 'newline',
       output: 'source',
@@ -388,6 +389,7 @@ describe('provider profiles', () => {
     const input = structuredClone(defaults);
     input.composer = {
       asrLanguage: '日语',
+      outgoingContext: false,
       voiceInputMode: 'send',
       enterAction: 'translate',
       output: 'source',

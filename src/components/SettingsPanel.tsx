@@ -637,6 +637,27 @@ export default function SettingsPanel({
                 />
               </SettingRow>
               <SettingRow
+                title={t('发言翻译上下文')}
+                description={t(
+                  '普通发言翻译可参考最近一分钟内自己已开始发送的最多三条原文。前文随翻译请求发送，帮助判断省略的人称。',
+                )}
+              >
+                <Select
+                  label={t('发言翻译上下文')}
+                  value={draft.composer.outgoingContext === false ? 'off' : 'on'}
+                  options={[
+                    { value: 'on', label: '开启' },
+                    { value: 'off', label: '关闭' },
+                  ]}
+                  onChange={(value) =>
+                    setDraft({
+                      ...draft,
+                      composer: { ...draft.composer, outgoingContext: value === 'on' },
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
                 title={t('上下文语气')}
                 description={t(
                   'MiniMax 译文语音参考最近一分钟对话调整语气；上下文随翻译请求发送，不保存到磁盘。手动情绪优先。',

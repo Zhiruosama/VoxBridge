@@ -57,7 +57,7 @@ export async function translate(
   source: string,
   target: string,
   requestId: string,
-  mode?: 'text-tool',
+  mode?: 'text-tool' | { expressionContext: string[] },
 ): Promise<string> {
   if (!desktop) throw new Error('真实翻译需要桌面版，密钥和请求由本机后端处理。');
   return invoke('translate', {
@@ -67,6 +67,19 @@ export async function translate(
     target,
     requestId,
     ...(mode === 'text-tool' ? { textTool: true } : {}),
+    ...(typeof mode === 'object' ? mode : {}),
+  });
+}
+export function translateExpression(
+  profile: ProviderProfile,
+  text: string,
+  source: string,
+  target: string,
+  requestId: string,
+  previousUtterances: string[],
+): Promise<string> {
+  return translate(profile, text, source, target, requestId, {
+    expressionContext: previousUtterances,
   });
 }
 export async function translateSpeech(

@@ -60,10 +60,21 @@ describe('contextual speech', () => {
       ).speechOptions?.emotion,
     ).toBe('auto');
   });
-  it('persists only the opt-in setting, not conversation history', () => {
+  it('keeps only the latest three outgoing turns, even after a burst of incoming captions', () => {
+    const history = new SpeechConversation();
+    for (let i = 0; i < 5; i++) history.remember(`self-${i}`, 'self', `发言 ${i}`, 1000 + i);
+    for (let i = 0; i < 20; i++) history.remember(`remote-${i}`, 'remote', 'caption', 2000 + i);
+    expect(history.outgoingSnapshot(3000)).toEqual(['发言 2', '发言 3', '发言 4']);
+    expect(history.snapshot(3000).every((turn) => turn.role === 'remote')).toBe(true);
+    expect(history.outgoingSnapshot(62_000)).toEqual([]);
+  });
+  it('persists the speech and outgoing context preferences', () => {
     expect(parseSettings(defaults).composer.contextualSpeech).toBeUndefined();
     const settings = structuredClone(defaults);
     settings.composer.contextualSpeech = true;
     expect(parseSettings(settings).composer.contextualSpeech).toBe(true);
+    expect(parseSettings(settings).composer.outgoingContext).toBe(true);
+    settings.composer.outgoingContext = false;
+    expect(parseSettings(settings).composer.outgoingContext).toBe(false);
   });
 });

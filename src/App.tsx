@@ -112,6 +112,7 @@ import {
   setSpeechMonitoring,
   setSpeechSendVolume,
   translate,
+  translateExpression,
   translateSpeech,
 } from './bridge';
 
@@ -261,7 +262,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     () =>
       new ComposerController({
         detectLanguage: detectTextLanguage,
-        translate,
+        translate: translateExpression,
         translateSpeech,
         speak,
         cancelTranslation,
@@ -296,7 +297,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     () =>
       new SendQueue({
         detectLanguage: detectTextLanguage,
-        translate,
+        translate: translateExpression,
         translateSpeech,
         speak,
         cancelTranslation,
@@ -871,6 +872,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     const source = sourceOverride ?? text;
     const submittedSettings = structuredClone(settings);
     const contextSnapshot = conversation.current.snapshot();
+    const previousUtterances = conversation.current.outgoingSnapshot();
     const sourceRevision = draftRevisionRef.current;
     let clearedRevision: number | null = null;
     let speechStarted = false;
@@ -897,6 +899,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
           text: source,
           settings: submittedSettings,
           conversation: contextSnapshot,
+          previousUtterances,
           detection,
           action,
           route,
