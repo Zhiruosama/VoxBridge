@@ -1,0 +1,192 @@
+[
+  {
+    "id": "reference-mask",
+    "previous": [
+      [1, "I finally got the mask to track the face in the edit."],
+      [3, "Oh, nice."],
+      [4, "Yeah."],
+      [5, "Wait."],
+      [7, "Can you see it?"],
+      [8, "Uh-huh."],
+      [10, "Right."],
+      [11, "Okay."]
+    ],
+    "current": [13, "Can you feather it a bit?"],
+    "rubric": "Feather means softening or feathering the mask edge. Preserve the request."
+  },
+  {
+    "id": "reference-frames",
+    "previous": [
+      [2, "The reaction in your animation happens too soon after the blink."],
+      [4, "Oh."],
+      [5, "Yeah, I see."],
+      [7, "Wait, here?"],
+      [8, "Mm."],
+      [9, "Right."],
+      [10, "Got it."],
+      [11, "Okay."]
+    ],
+    "current": [12, "Can you give it two more frames?"],
+    "rubric": "Frames are animation frames. Preserve the number two and the request."
+  },
+  {
+    "id": "reference-punch-in",
+    "previous": [
+      [1, "I'm mixing her vocal take in the recording software."],
+      [2, "Nice."],
+      [4, "Wait, hang on."],
+      [5, "Right."],
+      [8, "What about this bit?"],
+      [9, "Yeah."],
+      [11, "Mm-hm."],
+      [14, "Oh, okay."]
+    ],
+    "current": [16, "Can we punch her in again?"],
+    "rubric": "Punch in means recording her again to replace part of the take. Do not turn it into a physical action."
+  },
+  {
+    "id": "reference-net",
+    "previous": [
+      [2, "We were playing a doubles game of badminton."],
+      [5, "Oh."],
+      [6, "Just now?"],
+      [7, "Yeah."],
+      [9, "Wait."],
+      [10, "Did you see?"],
+      [11, "Mm-hm."],
+      [12, "Oh, right."]
+    ],
+    "current": [13, "Was that a let?"],
+    "rubric": "Let refers to replaying the point or serve. Do not invent a cause such as touching the net."
+  },
+  {
+    "id": "reference-rig",
+    "previous": [
+      [1, "The 3D character model is ready. It just needs bones."],
+      [4, "Oh, cool."],
+      [5, "Yep."],
+      [8, "Wait a sec."],
+      [11, "I see it."],
+      [12, "Yeah."],
+      [14, "Okay."],
+      [19, "Mm-hm."]
+    ],
+    "current": [20, "Can you rig it tonight?"],
+    "rubric": "Rig means setting up a character rig or binding its skeleton. Preserve tonight and the request."
+  },
+  {
+    "id": "fragment-like",
+    "previous": [
+      [4, "I'm just blocking out the scene with three shapes so I can get the timing right."],
+      [10, "Yeah, sure."],
+      [12, "I'm gonna start with this one."]
+    ],
+    "current": [14, "So I'll just like."],
+    "rubric": "Like is a hesitation in the unfinished sentence. Keep 'so I'll just' unfinished and avoid 'like' as praise or clicking Like."
+  },
+  {
+    "id": "fragment-remember",
+    "previous": [[2, "She told me when it starts, but I don't"]],
+    "current": [4, "remember."],
+    "rubric": "Translate the current fragment as remember. Do not repeat the preceding subject, negation, or contrast."
+  },
+  {
+    "id": "fragment-conditional",
+    "previous": [
+      [4, "I can move the video clip to the other track."],
+      [7, "Right."],
+      [8, "What if"]
+    ],
+    "current": [9, "if we put it on the"],
+    "rubric": "Keep the conditional and the unfinished destination. Do not supply the track or narrate the earlier caption."
+  },
+  {
+    "id": "fragment-filler",
+    "previous": [
+      [3, "I need to make another pass on the voice track."],
+      [5, "Right."],
+      [7, "What do you need?"]
+    ],
+    "current": [9, "But that's, uh."],
+    "rubric": "Preserve the contrast, reference and hesitation. Do not complete the unfinished clause."
+  },
+  {
+    "id": "fragment-agreement",
+    "previous": [
+      [2, "That animation takes a second to load."],
+      [4, "I can see it now."],
+      [6, "Want me to share my screen?"],
+      [7, "Yeah."],
+      [8, "There it is."]
+    ],
+    "current": [8, "Oh, right."],
+    "rubric": "A natural short acknowledgment or realization. Do not translate right as a direction or add a reply."
+  },
+  {
+    "id": "switch-print",
+    "previous": [
+      [1, "The animation holds for twenty frames."],
+      [4, "Right."],
+      [6, "A little longer."],
+      [8, "Yeah."],
+      [11, "Anyway, I hung that print above my desk."],
+      [14, "Oh, nice."]
+    ],
+    "current": [16, "The frame is crooked."],
+    "rubric": "Frame is the physical frame for the print. Preserve crookedness without adding old animation details."
+  },
+  {
+    "id": "switch-running",
+    "previous": [
+      [1, "In the game we kept running into walls near the finish."],
+      [4, "Oh yeah."],
+      [8, "By the way, how was the marathon yesterday?"],
+      [11, "I actually made it to the end."],
+      [13, "Nice."]
+    ],
+    "current": [15, "Did you hit the wall?"],
+    "rubric": "In the marathon this means running out of energy or reaching the running wall. A literal collision is incorrect."
+  },
+  {
+    "id": "switch-stale",
+    "previous": [
+      [1, "I removed three frames from the animation."],
+      [3, "Looks better."],
+      [4, "Yeah."],
+      [5, "Nice."]
+    ],
+    "current": [52, "Did you buy that frame?"],
+    "rubric": "Frame is something purchased, reasonably a frame or picture frame. Do not force it into the stale animation topic."
+  },
+  {
+    "id": "switch-number",
+    "previous": [
+      [5, "The train tickets cost eighty euros."],
+      [9, "Okay."],
+      [11, "Right."],
+      [59, "We're talking about the test score now."]
+    ],
+    "current": [61, "No, not eighty."],
+    "rubric": "Preserve the negation and eighty without attaching currency or filling in a unit or missing score."
+  },
+  {
+    "id": "ordinary-short-reply",
+    "previous": [
+      [3, "Do you want to play after dinner?"],
+      [6, "I've got to finish something first."],
+      [8, "So a little later, then?"]
+    ],
+    "current": [10, "Sure."],
+    "rubric": "Simple assent without answering further or adding details from earlier turns."
+  },
+  {
+    "id": "ordinary-long-reply",
+    "previous": [
+      [1, "I can show you the three edited scenes whenever you've got a minute."],
+      [5, "I have a meeting with the design team and it might take a while."],
+      [8, "Just message me after it ends and I'll send you the link."]
+    ],
+    "current": [11, "I should be free after four, but please don't post the link in the group yet."],
+    "rubric": "Preserve uncertainty, the time after four and the request not to post the link yet."
+  }
+]
