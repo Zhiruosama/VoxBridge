@@ -37,6 +37,8 @@ export function errorKind(error: unknown): ErrorKind {
     typeof error === 'string' ? error : error instanceof Error ? error.message : ''
   ).slice(0, 4000);
   if (/取消|停止|cancel|abort/i.test(message)) return 'cancelled';
+  if (/\bHTTP (?:401|403)\b/i.test(message)) return 'auth';
+  if (/\bHTTP 402\b/i.test(message)) return 'quota';
   if (/权限|授权|permission|denied/i.test(message)) return 'permission';
   if (/401|403|密钥|认证|unauthori|api.?key|authentic/i.test(message)) return 'auth';
   if (/429|频率|限流|rate.?limit/i.test(message)) return 'rate_limit';
@@ -55,6 +57,7 @@ export function adapterCode(value: unknown): string | undefined {
     [
       'openai_chat_completions',
       'minimax_tts_ws',
+      'doubao_tts_http',
       'openai_audio_speech',
       'qwen_chat_asr',
       'openai_audio_transcriptions',

@@ -41,6 +41,7 @@ import PresetSelect from './PresetSelect';
 import TranslationPromptEditor from './TranslationPromptEditor';
 import {
   applyProviderPreset,
+  doubaoTtsPreset,
   providerPresets,
   removeProviderProfile,
   usesBuiltinProfileName,
@@ -1190,7 +1191,9 @@ export default function SettingsPanel({
                       ? 'wss://api.minimax.cn/ws/v1/t2a_v2'
                       : profile.adapter === 'doubao_realtime_asr'
                         ? doubaoRealtimeUrl
-                        : 'https://api.example.com/v1'
+                        : profile.adapter === 'doubao_tts_http'
+                          ? doubaoTtsPreset.baseUrl
+                          : 'https://api.example.com/v1'
                   }
                   onChange={(e) => update({ baseUrl: e.target.value })}
                   spellCheck={false}
@@ -1215,6 +1218,7 @@ export default function SettingsPanel({
                     }
                     options={[
                       { value: 'minimax_tts_ws', label: 'MiniMax WebSocket' },
+                      { value: 'doubao_tts_http', label: '豆包语音合成 HTTP' },
                       { value: 'openai_audio_speech', label: 'OpenAI 兼容语音' },
                     ]}
                   />

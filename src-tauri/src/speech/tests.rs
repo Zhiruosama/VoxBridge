@@ -206,9 +206,18 @@ fn streaming_mp3_with_unfinalized_frame_count_decodes_without_gapless_underflow(
 }
 
 fn http_server(status: &str, body: Vec<u8>) -> (String, std::thread::JoinHandle<String>) {
+    let status = status.to_string();
+    http_server_with(move |stream| {
+        write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nContent-Type: audio/mpeg\r\nConnection: close\r\n\r\n", body.len()).unwrap();
+        stream.write_all(&body).unwrap();
+    })
+}
+
+fn http_server_with(
+    respond: impl FnOnce(&mut std::net::TcpStream) + Send + 'static,
+) -> (String, std::thread::JoinHandle<String>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}/v1", listener.local_addr().unwrap());
-    let status = status.to_string();
     let task = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
         stream
@@ -235,11 +244,100 @@ fn http_server(status: &str, body: Vec<u8>) -> (String, std::thread::JoinHandle<
                 }
             }
         }
-        write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nContent-Type: audio/mpeg\r\nConnection: close\r\n\r\n", body.len()).unwrap();
-        stream.write_all(&body).unwrap();
+        respond(&mut stream);
         String::from_utf8(received).unwrap()
     });
     (address, task)
+}
+
+#[tokio::test]
+async fn doubao_assembles_audio_across_http_chunks_and_encodes_the_voice_path() {
+    let (address, server) = http_server_with(|stream| {
+        stream.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: text/plain\r\n\r\n").unwrap();
+        for chunk in [
+            "{\"event\":\"ready\"}\n{\"event\":\"au",
+            "dio\",\"audio\":\"AQI=\"}\r\n{\"event\":\"audio\",\"audio\":\"\\/wQ=\"}\n",
+            "{\"event\":\"final\",\"is_final\":true,\"reason\":\"TTS_STREAM_FINAL_REASON_CLOSED\"}",
+        ] {
+            write!(stream, "{:x}\r\n{chunk}\r\n", chunk.len()).unwrap();
+        }
+        stream.write_all(b"0\r\n\r\n").unwrap();
+    });
+    let mut p = profile(doubao::ADAPTER, format!("{address}/text-to-speech/"));
+    p.model_id = "doubao-seed-tts-3.0".into();
+    p.voice = "voice/语音".into();
+    p.language = Some("粤语".into());
+    p.speed = 1.25;
+    let audio = synthesize(&p, endpoint(&p).unwrap(), "最近點呀？", "mock-key")
+        .await
+        .unwrap();
+    assert_eq!(audio, [1, 2, 255, 4]);
+    let request = server.join().unwrap();
+    assert!(request.starts_with("POST /v1/text-to-speech/voice%2F%E8%AF%AD%E9%9F%B3/streaming "));
+    let (headers, payload) = request.split_once("\r\n\r\n").unwrap();
+    assert!(headers.to_lowercase().contains("x-api-key: mock-key"));
+    let payload: Value = serde_json::from_str(payload).unwrap();
+    assert_eq!(
+        payload,
+        json!({"model_id":"doubao-seed-tts-3.0","text":"最近點呀？","language_code":"yue","output_format":{"format":"mp3","sample_rate":24000},"voice_settings":{"speed":1.25},"enable_subtitle":false})
+    );
+}
+
+#[tokio::test]
+async fn doubao_buffers_decodable_mp3_and_rejects_a_missing_final_or_provider_error() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+
+    let audio = json!({"event":"audio","audio":STANDARD.encode(MP3)});
+    let final_event =
+        json!({"event":"final","is_final":true,"reason":"TTS_STREAM_FINAL_REASON_CLOSED"});
+    let (address, server) = http_server("200 OK", format!("{audio}\n{final_event}\n").into_bytes());
+    let p = profile(doubao::ADAPTER, address);
+    let result = synthesize(&p, endpoint(&p).unwrap(), "你好", "mock-key")
+        .await
+        .unwrap();
+    assert_eq!(result, MP3);
+    assert!(decode(result, &CancellationToken::new()).is_ok());
+    let request = server.join().unwrap();
+    let payload: Value = serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(payload["output_format"]["format"], "mp3");
+    assert_eq!(payload["language_code"], "auto");
+
+    for (body, expected) in [
+        (format!("{audio}\n"), "语音响应中断。"),
+        (
+            format!(
+                "{audio}\n{{\"event\":\"error\",\"error\":{{\"message\":\"private text\"}}}}\n"
+            ),
+            "豆包语音合成失败，请检查模型和音色或稍后重试。",
+        ),
+    ] {
+        let (address, server) = http_server("200 OK", body.into_bytes());
+        let p = profile(doubao::ADAPTER, address);
+        let error = synthesize(&p, endpoint(&p).unwrap(), "你好", "mock-key")
+            .await
+            .unwrap_err();
+        assert_eq!(error, expected);
+        server.join().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn doubao_distinguishes_auth_credits_and_permission_without_echoing_the_response() {
+    for (status, expected) in [
+        ("401 Unauthorized", "认证失败"),
+        ("402 Payment Required", "额度不足"),
+        ("403 Forbidden", "所属项目"),
+    ] {
+        let (address, server) = http_server(status, b"private provider detail".to_vec());
+        let p = profile(doubao::ADAPTER, address);
+        let error = synthesize(&p, endpoint(&p).unwrap(), "Hi", "mock-key")
+            .await
+            .unwrap_err();
+        assert!(error.contains(expected));
+        assert!(error.contains(&format!("HTTP {}", &status[..3])));
+        assert!(!error.contains("private provider detail"));
+        server.join().unwrap();
+    }
 }
 
 #[tokio::test]
