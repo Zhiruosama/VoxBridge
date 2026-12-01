@@ -16,7 +16,7 @@ API Key 是凭据，不是兼容协议。不能通过是否以 `sk-` 开头判�
 | --- | --- | --- | --- |
 | 翻译 | OpenAI-compatible Chat Completions | 请求与响应兼容，模型可接受文本对话，认证受支持 | 仅支持其他文本协议，或私有流式结构 |
 | ASR | 供应商原生流式识别 | 同一协议、音频格式、事件和认证约定 | 新的 WebSocket 协议、签名方式或定稿机制 |
-| TTS | MiniMax WebSocket / 豆包 3.0 HTTP 流式 / OpenAI-compatible Audio Speech | 同一协议下模型、音色与音频格式受支持 | 不同音频分片、编码、认证或任务协议 |
+| TTS | MiniMax WebSocket / OpenAI-compatible Audio Speech（已实现本机模拟验证） | 同一协议下模型、音色与 MP3 格式受支持 | 不同音频分片、编码、认证或任务协议 |
 | 其他音频兼容接口 | 后续按需求添加 | 经对应音频端点测试通过 | 不能由“文本接口兼容”推断 |
 
 第一版翻译不同时实现所有文本协议；若服务仅提供 Responses 等其他协议，需要另行适配，不能把它当成 Chat Completions 使用。支持文件上传转录也不等于支持低延迟流式识别。
@@ -29,7 +29,7 @@ MiniMax 的文本接口提供 OpenAI SDK 兼容方式，而其 WebSocket TTS 有
 | --- | --- |
 | profile_id / display_name | 稳定标识与用户可读名称 |
 | stage | asr / translation / tts |
-| adapter_type | openai_chat_completions / minimax_tts_ws / doubao_tts_http / openai_audio_speech / 具体 ASR 适配器 |
+| adapter_type | openai_chat_completions / minimax_tts_ws / openai_audio_speech / 具体 ASR 适配器 |
 | base_url | HTTP API 根地址，路径规则由适配器定义 |
 | websocket_url | 原生流式协议使用的地址，与 HTTP 地址分开 |
 | auth_type / credential_ref | 认证类型与安全存储引用；不在普通配置存密钥 |
@@ -62,20 +62,17 @@ MiniMax 的文本接口提供 OpenAI SDK 兼容方式，而其 WebSocket TTS 有
 
 最终对用户的承诺应是“可配置与可扩展”，而不是“任意 API Key 均可直接使用”。
 
-## 7. 翻译与语音合成服务预设
+## 7. 已实现的服务预设（2026-10-23）
 
-在「设置 → 对应模型服务 → 新增配置」中选择服务预设。预设填入公开地址、模型和音色，密钥单独保存。再次选择会复用原配置并保留用户编辑。
+设置 → 对应模型服务 → 新增配置，可选择 DeepSeek V4.1 Flash 或 MiniMax Speech 2.8。预设只包含公开地址、模型与音色，没有密钥；再次选择会复用原配置并保留用户编辑。
 
 | 服务 | 地址 | 模型 / 参数 |
 | --- | --- | --- |
 | DeepSeek V4.1 Flash | `https://api.deepseek.com` | 模型 `deepseek-flash`；翻译预设 `thinking.type=disabled` |
 | MiniMax 国内语音 | `wss://api.minimax.cn/ws/v1/t2a_v2` | `speech-2.8-turbo`；示例音色 `male-qn-qingse` |
-| 豆包语音合成 3.0 | `https://voice.cn-beijing.volces.com/api/v3/text-to-speech` | `doubao-seed-tts-3.0`，默认音色 `multi_female_tuanzi_v3_uranus_bigtts` |
 
 DeepSeek 官方要求使用 `deepseek-flash` 调用当前 V4.1 Flash，预设不使用展示名作为模型 ID。[官方首次调用说明](https://api-docs.deepseek.com/zh-cn/)
 
 思考模式可选“服务默认 / 关闭 / 开启”。服务默认时不携带 `thinking` 字段；关闭 / 开启时才发送供应商扩展。该字段不是通用兼容保证，不支持它的服务应保持“服务默认”。[DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)
 
 MiniMax 模型与音色可手动修改；`speech-2.8-hd` 是另一选择，本轮未调用验收。国内与国际地址由用户显式选择，不因认证失败自动更换区域。[MiniMax 语音协议](https://platform.minimax.cn/docs/api-reference/speech-t2a-websocket)
-
-豆包适配器将音色作为单一路径段追加，再追加 `/streaming`，并用 `X-Api-Key` 鉴权。程序接收 JSONL 中的 MP3 分片，收到结束事件后再解码播放。[豆包语音合成 3.0 HTTP 接口](https://docs.volcengine.com/docs/doubao-voice/seed-tts-3-0-http-streaming?lang=zh)

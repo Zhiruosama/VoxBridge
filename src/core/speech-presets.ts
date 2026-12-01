@@ -3,7 +3,6 @@ import { supportsEmotion } from './speech-options';
 import type { ProviderProfile, Settings } from './types';
 import { profileFor } from './settings';
 import { editProfilePreset } from './profile-presets';
-import { doubaoTtsPreset } from './provider-presets';
 
 export interface SpeechOption {
   value: string;
@@ -14,8 +13,7 @@ export interface SpeechOption {
 
 /** Catalogs belong to a protocol/provider; an OpenAI-compatible endpoint need not be OpenAI. */
 export function speechProvider(profile: ProviderProfile): string {
-  if (profile.adapter === 'doubao_realtime_asr' || profile.adapter === 'doubao_tts_http')
-    return '火山引擎 · 豆包';
+  if (profile.adapter === 'doubao_realtime_asr') return '火山引擎 · 豆包';
   if (profile.adapter === 'minimax_tts_ws') return 'MiniMax';
   if (profile.adapter === 'qwen_chat_asr' || profile.adapter === 'qwen_dashscope_asr')
     return '阿里云 · Qwen';
@@ -62,9 +60,7 @@ export function modelOptions(profile: ProviderProfile): SpeechOption[] {
               ? ['qwen3-asr-flash']
               : provider === 'OpenAI'
                 ? ['gpt-4o-mini-tts', 'tts-1', 'tts-1-hd']
-                : profile.adapter === 'doubao_tts_http'
-                  ? [doubaoTtsPreset.modelId]
-                  : [];
+                : [];
   return withCurrent(
     mergePresets(
       profile,
@@ -99,14 +95,6 @@ const minimaxVoices: [string, string, string][] = [
   ['Spanish_ThoughtfulMan', '体贴男声', '西班牙语'],
 ];
 
-const doubaoVoices = [
-  [doubaoTtsPreset.voice, '团子 3.0'],
-  ['multi_male_taocheng_v3_uranus_bigtts', '小天 3.0'],
-  ['multi_male_m191_v3_uranus_bigtts', '云舟 3.0'],
-  ['multi_female_lisa_v3_uranus_bigtts', 'Lisa 3.0'],
-  ['multi_male_m208_v3_uranus_bigtts', 'Levi 3.0'],
-];
-
 export function voiceOptions(profile: ProviderProfile): SpeechOption[] {
   const provider = speechProvider(profile);
   let options: SpeechOption[] = [];
@@ -116,8 +104,6 @@ export function voiceOptions(profile: ProviderProfile): SpeechOption[] {
       label,
       group: `MiniMax · ${language}`,
     }));
-  else if (profile.adapter === 'doubao_tts_http')
-    options = doubaoVoices.map(([value, label]) => ({ value, label, group: provider }));
   else if (provider === 'OpenAI' && profile.stage === 'tts') {
     const common = ['alloy', 'ash', 'coral', 'echo', 'fable', 'onyx', 'nova', 'sage', 'shimmer'];
     const ids = profile.modelId.startsWith('gpt-4o-mini-tts')
