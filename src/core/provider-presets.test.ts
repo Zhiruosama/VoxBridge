@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { defaults, parseSettings, profileFor, validateProfile } from './settings';
 import {
   applyProviderPreset,
-  doubaoTtsPreset,
   removeProviderProfile,
   usesBuiltinProfileName,
 } from './provider-presets';
-import { modelOptions, selectSpeechVoice, voiceOptions } from './speech-presets';
 
 describe('provider presets', () => {
   it('localizes stock profile names without changing user-defined names', () => {
@@ -69,25 +67,6 @@ describe('provider presets', () => {
     expect(settings.active.translation).toBe(defaults.active.translation);
     expect(settings.active.tts).toBe(defaults.active.tts);
     expect(JSON.stringify(settings)).not.toContain('apiKey');
-  });
-  it('preserves a configured MiniMax voice when adding and editing the Doubao TTS preset', () => {
-    const miniMax = applyProviderPreset(structuredClone(defaults), 'provider-minimax-cn');
-    const selected = profileFor(miniMax, 'tts');
-    selected.voice = 'my-minimax-voice';
-    const settings = applyProviderPreset(miniMax, doubaoTtsPreset.id);
-    const profile = profileFor(settings, 'tts');
-    expect(validateProfile(profile)).toBeNull();
-    expect(settings.profiles.find((p) => p.id === selected.id)).toEqual(selected);
-    expect(settings.active.asr).toBe(defaults.active.asr);
-    expect(modelOptions(profile).map((option) => option.value)).toContain(doubaoTtsPreset.modelId);
-    expect(voiceOptions(profile)[0]).toMatchObject({
-      label: '团子 3.0',
-      value: doubaoTtsPreset.voice,
-    });
-    Object.assign(profile, selectSpeechVoice(profile, 'my-doubao-voice'));
-    const restored = profileFor(parseSettings(settings), 'tts');
-    expect(restored.voice).toBe('my-doubao-voice');
-    expect(voiceOptions(restored)[0]).toMatchObject({ value: restored.voice, group: '我的预设' });
   });
   it('round-trips the realtime preset and enforces WebSocket transport', () => {
     const settings = applyProviderPreset(structuredClone(defaults), 'provider-qwen-realtime');

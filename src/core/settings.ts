@@ -242,7 +242,7 @@ export function parseSettings(value: unknown): Settings {
       stage === 'translation'
         ? ['openai_chat_completions']
         : stage === 'tts'
-          ? ['minimax_tts_ws', 'doubao_tts_http', 'openai_audio_speech']
+          ? ['minimax_tts_ws', 'openai_audio_speech']
           : [
               'pending_asr',
               'qwen_chat_asr',

@@ -55,7 +55,6 @@ export function adapterCode(value: unknown): string | undefined {
     [
       'openai_chat_completions',
       'minimax_tts_ws',
-      'doubao_tts_http',
       'openai_audio_speech',
       'qwen_chat_asr',
       'openai_audio_transcriptions',
