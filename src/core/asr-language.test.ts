@@ -31,14 +31,21 @@ it('keeps legacy recordings automatic and rejects imported invalid language valu
   }
 });
 
-it('explains unsupported realtime hints instead of promising a language lock', () => {
+it('only explains realtime model limitations for explicitly selected languages', () => {
   const profile = profileFor(applyProviderPreset(defaults, 'provider-qwen-realtime'), 'asr');
+  const doubao = profileFor(applyProviderPreset(defaults, 'provider-doubao-realtime'), 'asr');
+  const compatible = profileFor(applyProviderPreset(defaults, 'provider-groq-asr'), 'asr');
+  const custom = { ...profile, modelId: 'custom' };
   expect(asrLanguageHint(profile, '粤语')).toContain('不支持限定粤语');
   expect(
     asrLanguageHint({ ...profile, modelId: 'qwen-audio-3.1-asr-flash-streaming' }, '粤语'),
   ).toContain('不会限定');
-  expect(asrLanguageHint({ ...profile, modelId: 'custom' }, '英语')).toContain('尚未适配');
-  expect(asrLanguageHint(profile, '英语')).toContain('减少误判');
+  expect(asrLanguageHint(custom, '英语')).toContain('尚未适配');
+  expect(asrLanguageHint(doubao, '英语')).toContain('忽略所选语言');
+  expect(asrLanguageHint(profile, '英语')).toBeUndefined();
+  expect(asrLanguageHint(compatible, '英语')).toBeUndefined();
+  expect(asrLanguageHint(custom, '自动识别')).toBeUndefined();
+  expect(asrLanguageHint(doubao, '自动识别')).toBeUndefined();
 });
 
 it('adds Groq as an opt-in compatible profile and preserves existing Qwen configuration', () => {

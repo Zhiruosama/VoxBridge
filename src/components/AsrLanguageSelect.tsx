@@ -16,8 +16,9 @@ export default function AsrLanguageSelect({
   disabled?: boolean;
   label?: string;
 }) {
+  const hint = asrLanguageHint(profile, value);
   return (
-    <div className="asr-language-control" title={t(asrLanguageHint(profile, value))}>
+    <div className="asr-language-control" title={hint ? t(hint) : undefined}>
       <Select
         label={label}
         valuePrefix={label}
