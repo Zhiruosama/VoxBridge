@@ -16,7 +16,7 @@ import {
 } from '../core/text-translation';
 import type { TextOverlayAction } from '../core/text-overlay';
 import type { Settings } from '../core/types';
-import { profileFor } from '../core/settings';
+import { translationRequestProfile } from '../core/settings';
 import { recoveryHint } from '../core/operation-feedback';
 
 /** Kept in the main WebView so hiding the window or changing pages does not stop watching. */
@@ -51,7 +51,7 @@ export function useTextTools(
                 now.target === target &&
                 current.current.automatic
               )
-                void controller.submit(profileFor(current.current.settings, 'translation'));
+                void controller.submit(translationRequestProfile(current.current.settings));
             }, 350);
           }
         },
@@ -98,7 +98,7 @@ export function useTextTools(
   }
   function translate() {
     clearTimeout(pending.current);
-    void controller.submit(profileFor(current.current.settings, 'translation'));
+    void controller.submit(translationRequestProfile(current.current.settings));
   }
   const actions = useRef<(request: TextOverlayAction) => void>(() => {});
   actions.current = (request) => {

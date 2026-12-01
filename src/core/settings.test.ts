@@ -9,7 +9,15 @@ import {
   translationPromptLimit,
 } from './translation-prompt';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defaults, loadSettings, parseSettings, saveSettings, validateProfile } from './settings';
+import {
+  defaults,
+  loadSettings,
+  parseSettings,
+  recognitionRequestProfile,
+  saveSettings,
+  translationRequestProfile,
+  validateProfile,
+} from './settings';
 import { migrateLegacyOutputRouting } from './audio-routing';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -31,6 +39,38 @@ describe('settings recovery', () => {
     vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem });
     return { values, setItem };
   }
+  it('saves nickname spellings and dispatches only selected hotwords on supported ASR models', () => {
+    storage();
+    saveSettings(
+      parseSettings({
+        ...defaults,
+        nicknames: [
+          { name: ' duck ' },
+          { name: ' murane ', recognition: true },
+          { name: 'DUCK', recognition: true },
+          { name: '中文'.repeat(8), recognition: true },
+          { name: 'bad\nname', recognition: true },
+        ],
+      }),
+    );
+    const settings = loadSettings();
+    expect(settings.nicknames).toEqual([
+      { name: 'duck', recognition: false },
+      { name: 'murane', recognition: true },
+      { name: '中文'.repeat(8), recognition: false },
+    ]);
+    expect(translationRequestProfile(settings).nicknames).toEqual([
+      'duck',
+      'murane',
+      '中文'.repeat(8),
+    ]);
+    expect(recognitionRequestProfile(settings).hotwords).toBeUndefined();
+    const asr = settings.profiles.find((item) => item.id === settings.active.asr)!;
+    asr.adapter = 'qwen_dashscope_asr';
+    asr.modelId = 'qwen-audio-3.0-asr-flash-streaming';
+    expect(recognitionRequestProfile(settings).hotwords).toEqual(['murane']);
+    expect(asr).not.toHaveProperty('hotwords');
+  });
   it('defaults existing settings to standard subtitle context and persists conversation mode', () => {
     const { values } = storage();
     const { subtitleContextMode: _, ...legacy } = defaults;

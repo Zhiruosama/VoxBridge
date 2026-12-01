@@ -25,6 +25,8 @@ pub struct AsrProfile {
     pub model_id: String,
     #[serde(default)]
     pub(crate) speaker_labels: bool,
+    #[serde(default)]
+    hotwords: Vec<String>,
 }
 
 impl AsrProfile {
