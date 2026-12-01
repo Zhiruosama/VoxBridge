@@ -32,6 +32,7 @@ import { textOverlayAppearanceDefaults } from '../core/text-overlay';
 import CaptionColorPicker from './CaptionColorPicker';
 import Select from './Select';
 import SettingRow from './SettingRow';
+import NicknameEditor from './NicknameEditor';
 import VirtualMicrophone from './VirtualMicrophone';
 import MicrophoneAccess from './MicrophoneAccess';
 import UpdateControls from './UpdateControls';
@@ -450,6 +451,10 @@ export default function SettingsPanel({
               ))}
             </div>
           </section>
+          <NicknameEditor
+            nicknames={draft.nicknames}
+            onChange={(nicknames) => setDraft((current) => ({ ...current, nicknames }))}
+          />
           <section className="preference-section" aria-labelledby="listening-language-heading">
             <h2 id="listening-language-heading">{t('监听字幕')}</h2>
             <div className="preference-card">
@@ -490,6 +495,27 @@ export default function SettingsPanel({
                   }))}
                   onChange={(value) =>
                     setDraft({ ...draft, listening: { ...draft.listening, targetLanguage: value } })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                title={t('字幕翻译上下文')}
+                description={t(
+                  '看视频或听讲解可用标准模式。闲聊模式会在短句密集时多参考几条近期字幕。下次开始监听时生效。',
+                )}
+              >
+                <Select
+                  label={t('字幕翻译上下文')}
+                  value={draft.subtitleContextMode}
+                  options={[
+                    { value: 'standard', label: '标准' },
+                    { value: 'conversation', label: '闲聊' },
+                  ]}
+                  onChange={(value) =>
+                    setDraft({
+                      ...draft,
+                      subtitleContextMode: value as Settings['subtitleContextMode'],
+                    })
                   }
                 />
               </SettingRow>
@@ -611,6 +637,27 @@ export default function SettingsPanel({
                         ...draft.composer,
                         output: value as Settings['composer']['output'],
                       },
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                title={t('发言翻译上下文')}
+                description={t(
+                  '普通发言翻译可参考最近一分钟内自己已开始发送的最多三条原文。前文随翻译请求发送，帮助判断省略的人称。',
+                )}
+              >
+                <Select
+                  label={t('发言翻译上下文')}
+                  value={draft.composer.outgoingContext === false ? 'off' : 'on'}
+                  options={[
+                    { value: 'on', label: '开启' },
+                    { value: 'off', label: '关闭' },
+                  ]}
+                  onChange={(value) =>
+                    setDraft({
+                      ...draft,
+                      composer: { ...draft.composer, outgoingContext: value === 'on' },
                     })
                   }
                 />

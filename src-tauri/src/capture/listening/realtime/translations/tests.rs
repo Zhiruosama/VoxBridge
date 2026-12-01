@@ -253,8 +253,8 @@ async fn enqueued_context_is_fixed_before_concurrent_results_complete() {
     let mut context = crate::providers::ContextWindow::default();
     for id in 1..=16 {
         let sentence = caption(id);
-        let snapshot = context.before(sentence.id);
-        context.record(sentence.id, &sentence.text);
+        let snapshot = context.before(sentence.id, sentence.start_ms);
+        context.record(sentence.id, sentence.start_ms, &sentence.text);
         tx.send(QueuedCaption::new(sentence, snapshot))
             .await
             .unwrap();
@@ -377,8 +377,8 @@ async fn queued_translation_reads_the_corrected_predecessor_when_a_slot_opens() 
     let mut history = crate::providers::ContextWindow::default();
     for id in 1..=4 {
         let sentence = caption(id);
-        let pending = history.before(id);
-        history.record(id, &sentence.text);
+        let pending = history.before(id, sentence.start_ms);
+        history.record(id, sentence.start_ms, &sentence.text);
         tx.send(QueuedCaption::new(sentence, pending))
             .await
             .unwrap();
@@ -409,8 +409,8 @@ async fn queued_translation_reads_the_corrected_predecessor_when_a_slot_opens() 
     let correct = async {
         tokio::time::sleep(Duration::from_millis(20)).await;
         assert_eq!(*started.lock().unwrap(), [1, 2, 3]);
-        history.record(1, "Corrected first sentence.");
-        history.record(3, "");
+        history.record(1, caption(1).start_ms, "Corrected first sentence.");
+        history.record(3, caption(3).start_ms, "");
     };
     let (result, ()) = tokio::join!(worker, correct);
     result.unwrap();

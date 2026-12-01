@@ -81,17 +81,20 @@ export interface OverlaySnapshot extends SubtitleAppearance {
 export interface ComposerSettings {
   asrLanguage?: string;
   contextualSpeech?: boolean;
+  outgoingContext?: boolean;
   playbackShortcut?: string;
   voiceInputMode?: 'dictate' | 'send';
   enterAction: 'speak' | 'translate' | 'newline';
   output: 'source' | 'translation';
   route: 'preview' | 'send';
 }
+export type SubtitleContextMode = 'standard' | 'conversation';
 export interface Settings {
   uiLanguage: 'zh-CN' | 'en' | 'ru';
   schemaVersion: 1;
   profiles: ProviderProfile[];
   translationPromptPresets: import('./translation-prompt').TranslationPromptPreset[];
+  nicknames: import('./nicknames').Nickname[];
   active: Record<Stage, string>;
   sourceLanguage: string;
   targetLanguage: string;
@@ -99,6 +102,7 @@ export interface Settings {
   mainWindowCloseBehavior: 'hide' | 'quit';
   automaticUpdates: boolean;
   captionLayout: import('./caption-layout').CaptionLayout;
+  subtitleContextMode: SubtitleContextMode;
   captionColors: { recognition: string; expression: string };
   textTranslationOpacity: number;
   textOverlay: import('./text-overlay').TextOverlayAppearance;
