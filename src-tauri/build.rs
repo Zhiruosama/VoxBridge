@@ -71,6 +71,7 @@ fn main() {
             "toggle_speech_playback",
             "configure_playback_shortcut",
             "set_speech_monitoring",
+            "set_speech_send_volume",
             "open_virtual_mic_installer",
             "virtual_mic_status",
             "open_virtual_mic_vendor",

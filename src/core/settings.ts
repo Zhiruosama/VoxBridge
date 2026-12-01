@@ -9,7 +9,12 @@ import { parseAsrLanguage, automaticAsrLanguage } from './asr-language';
 import { textPanelOpacity } from './text-translation-layout';
 import { parseSpeechOptions } from './speech-options';
 import { parseUiLanguage } from '../i18n';
-import { systemDefaultOutputId, virtualMicrophoneOutputId } from './audio-routing';
+import {
+  defaultSendVolume,
+  systemDefaultOutputId,
+  validSendVolume,
+  virtualMicrophoneOutputId,
+} from './audio-routing';
 import {
   defaultTranslationPrompt,
   parseTranslationPromptPresets,
@@ -41,6 +46,7 @@ export const defaults: Settings = {
   audio: {
     previewDeviceId: systemDefaultOutputId,
     sendDeviceId: virtualMicrophoneOutputId,
+    sendVolume: defaultSendVolume,
     monitorEnabled: false,
   },
   subtitle: { ...subtitleDefaults },
@@ -299,6 +305,7 @@ export function parseSettings(value: unknown): Settings {
       active[stage] = id;
     }
   }
+  const sendVolume = (input.audio as Record<string, unknown> | undefined)?.sendVolume;
   return {
     schemaVersion: 1,
     captionLayout: input.captionLayout === 'paragraph' ? 'paragraph' : 'sentence',
@@ -349,6 +356,7 @@ export function parseSettings(value: unknown): Settings {
         typeof (input.audio as Record<string, unknown> | undefined)?.sendDeviceId === 'string'
           ? (input.audio as Record<string, string>).sendDeviceId || virtualMicrophoneOutputId
           : virtualMicrophoneOutputId,
+      sendVolume: validSendVolume(sendVolume) ? sendVolume : defaultSendVolume,
     },
     profiles,
     translationPromptPresets,
