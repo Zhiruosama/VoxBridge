@@ -80,6 +80,7 @@ export interface OverlaySnapshot extends SubtitleAppearance {
 export interface ComposerSettings {
   asrLanguage?: string;
   contextualSpeech?: boolean;
+  outgoingContext?: boolean;
   playbackShortcut?: string;
   voiceInputMode?: 'dictate' | 'send';
   enterAction: 'speak' | 'translate' | 'newline';

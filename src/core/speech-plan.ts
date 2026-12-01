@@ -17,16 +17,31 @@ export class SpeechConversation {
     this.turns = this.turns.filter((turn) => turn.id !== id && now - turn.at <= 60_000);
     if (text.trim())
       this.turns.push({ id, role, text: Array.from(text.trim()).slice(-1200).join(''), at: now });
-    this.turns = this.turns.slice(-12);
+    // Keep recent outgoing speech even when many incoming captions arrive.
+    const sameRole = this.turns.filter((turn) => turn.role === role);
+    if (sameRole.length > 12) this.turns.splice(this.turns.indexOf(sameRole[0]), 1);
   }
   snapshot(now = Date.now()): ConversationTurn[] {
     const selected: ConversationTurn[] = [];
     let characters = 0;
     for (const turn of this.turns.slice().reverse()) {
       if (now - turn.at > 60_000) continue;
-      if (characters + turn.text.length > 4000) break;
+      if (selected.length === 12 || characters + turn.text.length > 4000) break;
       selected.unshift({ role: turn.role, text: turn.text });
       characters += turn.text.length;
+    }
+    return selected;
+  }
+
+  outgoingSnapshot(now = Date.now()): string[] {
+    const selected: string[] = [];
+    let characters = 0;
+    for (const turn of this.turns.slice().reverse()) {
+      if (turn.role !== 'self' || now - turn.at > 60_000) continue;
+      const length = Array.from(turn.text).length;
+      if (selected.length === 3 || characters + length > 1200) break;
+      selected.unshift(turn.text);
+      characters += length;
     }
     return selected;
   }

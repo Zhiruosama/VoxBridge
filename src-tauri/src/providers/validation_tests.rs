@@ -871,6 +871,141 @@ fn subtitle_context_test_key() -> String {
 }
 
 #[tokio::test]
+async fn outgoing_translation_keeps_same_speaker_context_separate_through_retry() {
+    let previous = ["我刚加了一个开关。".to_owned()];
+    let current = "现在就能打开了。";
+    let (url, server) = sequence(vec!["现在就能打开了。", "Now I can turn it on."]);
+    let translated = request_translation_mode(
+        url,
+        "fixture".into(),
+        "model",
+        current,
+        "简体中文",
+        "英语",
+        None,
+        &TranslationContext::default(),
+        None,
+        Some(ExpressionRequest::Translation(&previous)),
+        TRANSLATION_TIMEOUT,
+    )
+    .await
+    .unwrap();
+    assert_eq!(translated, "Now I can turn it on.");
+    let requests = server.join().unwrap();
+    assert_eq!(requests.len(), 2);
+    for request in &requests {
+        let messages = &request["messages"];
+        let system = messages[0]["content"].as_str().unwrap();
+        assert!(system.contains("保留原文明说的人称"));
+        assert!(system.contains("不要用泛指的 you"));
+        assert!(!system.contains(&previous[0]));
+        assert!(request.get("response_format").is_none());
+        let data: serde_json::Value =
+            serde_json::from_str(messages[1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(data["history"], serde_json::json!(previous));
+        assert_eq!(data["currentText"], current);
+    }
+    assert_eq!(requests[0]["messages"][1], requests[1]["messages"][1]);
+}
+
+#[tokio::test]
+#[ignore = "manual: compares outgoing subject handling on two DeepSeek models"]
+async fn live_outgoing_subject_comparison() {
+    use futures_util::{stream, StreamExt};
+
+    let cases = [
+        (
+            "volume",
+            Some("我把输出音量的滑块加上了。"),
+            "现在就是可以调整声音大小了",
+        ),
+        (
+            "recording",
+            Some("我刚把声卡的驱动装好了。"),
+            "终于能录音了。",
+        ),
+        (
+            "own-fix",
+            Some("我这边的麦克风一直没声音，刚找到原因。"),
+            "现在可以正常说话了。",
+        ),
+        (
+            "listener",
+            Some("你先打开右边的开关。"),
+            "然后就能调音量了。",
+        ),
+        (
+            "explicit-you",
+            Some("我这边已经试完了。"),
+            "你现在也可以调音量了。",
+        ),
+        (
+            "we",
+            Some("我们两个换了新的录音设备。"),
+            "现在可以一起录了。",
+        ),
+        (
+            "third-person",
+            Some("小林刚给自己的电脑接好麦克风。"),
+            "现在能用自己的麦克风说话了。",
+        ),
+        ("generic", None, "这个版本已经支持调整音量了。"),
+        ("ambiguous", None, "现在可以调整音量了。"),
+        ("imperative", Some("我这边声音有点大。"), "把音量调小一点。"),
+    ];
+    let variants = [
+        ("flash-baseline", "deepseek-flash", false),
+        ("flash-context", "deepseek-flash", true),
+        ("pro-context", "deepseek-v4-pro", true),
+    ];
+    let key = subtitle_context_test_key();
+    let url = endpoint("https://api.deepseek.com").unwrap();
+    stream::iter((0..2).flat_map(|round| {
+        cases
+            .iter()
+            .enumerate()
+            .map(move |(index, case)| (round, index, case))
+    }))
+    .for_each_concurrent(4, |(round, index, &(id, earlier, current))| {
+        let key = &key;
+        let url = &url;
+        async move {
+            let history: Vec<String> = earlier.into_iter().map(str::to_owned).collect();
+            for offset in 0..variants.len() {
+                let (variant, model, outgoing) =
+                    variants[(index + round + offset) % variants.len()];
+                let started = std::time::Instant::now();
+                let result = request_translation_mode(
+                    url.clone(),
+                    key.clone(),
+                    model,
+                    current,
+                    "简体中文",
+                    "英语",
+                    Some(Thinking::Disabled),
+                    &TranslationContext::default(),
+                    None,
+                    outgoing.then_some(ExpressionRequest::Translation(&history)),
+                    TRANSLATION_TIMEOUT,
+                )
+                .await;
+                println!(
+                    "OUTGOING_SUBJECT_COMPARISON:{}",
+                    serde_json::json!({
+                        "id": id,
+                        "round": round + 1,
+                        "variant": variant,
+                        "elapsedMs": started.elapsed().as_millis(),
+                        "result": result,
+                    })
+                );
+            }
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
 #[ignore = "manual: compares production subtitle context modes twice via DeepSeek Flash"]
 async fn live_subtitle_conversation_mode_comparison() {
     use futures_util::{stream, StreamExt};

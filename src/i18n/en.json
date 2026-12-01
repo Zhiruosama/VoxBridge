@@ -1037,6 +1037,8 @@
   "请填写 ASR API 根地址，不包含 /audio/transcriptions。": "Enter the ASR API base URL without /audio/transcriptions.",
   "目标：{0}；返回语言识别：{1}": "Target: {0}; detected language: {1}",
   "上下文语气": "Context-aware delivery",
+  "发言翻译上下文": "Outgoing translation context",
+  "普通发言翻译可参考最近一分钟内自己已开始发送的最多三条原文。前文随翻译请求发送，帮助判断省略的人称。": "Regular outgoing translation can include up to three of your utterances from the last minute that began playing on the send device. They are sent with your request to help resolve omitted subjects.",
   "MiniMax 译文语音参考最近一分钟对话调整语气；上下文随翻译请求发送，不保存到磁盘。手动情绪优先。": "Uses the last minute of conversation to guide MiniMax translated speech. Context is sent with translation requests and kept only in memory. Manual emotion takes priority.",
   "录音识别语言": "Recording language",
   "Groq Whisper · HTTP 短音频": "Groq Whisper · HTTP short audio",

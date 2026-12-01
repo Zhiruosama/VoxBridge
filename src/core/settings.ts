@@ -47,6 +47,7 @@ export const defaults: Settings = {
   subtitle: { ...subtitleDefaults },
   composer: {
     asrLanguage: automaticAsrLanguage,
+    outgoingContext: true,
     voiceInputMode: 'dictate',
     enterAction: 'speak',
     output: 'translation',
@@ -167,6 +168,7 @@ function parseComposerSettings(value: unknown): ComposerSettings {
   const input = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
   return {
     asrLanguage: parseAsrLanguage(input.asrLanguage),
+    outgoingContext: input.outgoingContext !== false,
     ...(input.contextualSpeech === true ? { contextualSpeech: true } : {}),
     ...(typeof input.playbackShortcut === 'string' &&
     input.playbackShortcut.trim() &&

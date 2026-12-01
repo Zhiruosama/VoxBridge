@@ -21,7 +21,7 @@ function fixture() {
     voice: 'voice',
   };
   const dependencies = {
-    translate: vi.fn<typeof import('../bridge').translate>(async () => 'Hello'),
+    translate: vi.fn<typeof import('../bridge').translateExpression>(async () => 'Hello'),
     speak: vi.fn<typeof import('../bridge').speak>(async () => {}),
     setMonitoring: vi.fn(async (_id: string, _enabled: boolean) => {}),
     cancelTranslation: vi.fn(async () => {}),
@@ -412,6 +412,7 @@ describe('duplex expression', () => {
       '简体中文',
       '日语',
       'request',
+      [],
     );
     expect(input.settings.sourceLanguage).toBe('简体中文');
     expect(composerLanguages(input.settings, false)).toEqual({
@@ -419,6 +420,29 @@ describe('duplex expression', () => {
       target: '日语',
     });
     expect(dependencies.speak).toHaveBeenCalledOnce();
+  });
+  it('passes recent outgoing speech and honors the context setting', async () => {
+    const { controller, input, callbacks, dependencies } = fixture();
+    const previousUtterances = ['我加了个声音滑块。'];
+    await controller.run({ ...input, previousUtterances }, callbacks);
+    expect(dependencies.translate).toHaveBeenLastCalledWith(
+      input.settings.profiles[1],
+      '你好',
+      '简体中文',
+      '英语',
+      'request',
+      previousUtterances,
+    );
+    input.settings.composer.outgoingContext = false;
+    await controller.run({ ...input, action: 'translate', previousUtterances }, callbacks);
+    expect(dependencies.translate).toHaveBeenLastCalledWith(
+      input.settings.profiles[1],
+      '你好',
+      '简体中文',
+      '英语',
+      'request',
+      [],
+    );
   });
   it('keeps a send independent of changing listening state and can cancel a missing-device wait', async () => {
     const { controller, input, callbacks, dependencies } = fixture();
