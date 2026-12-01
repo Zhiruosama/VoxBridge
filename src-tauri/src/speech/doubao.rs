@@ -104,7 +104,14 @@ pub(super) async fn synthesize(
         .await
         .map_err(|_| "语音服务连接失败或超时。")?;
     if !response.status().is_success() {
-        return Err(provider_status(response.status().as_u16()));
+        let status = response.status().as_u16();
+        let message = match status {
+            401 => "豆包 API Key 认证失败，请检查密钥是否有效。",
+            402 => "豆包语音合成额度不足，请检查项目余额或资源包。",
+            403 => "豆包拒绝语音合成请求，请核对 API Key 所属项目和模型、音色的授权。",
+            _ => return Err(provider_status(status)),
+        };
+        return Err(format!("{message}（HTTP {status}）"));
     }
 
     let mut audio = Vec::new();

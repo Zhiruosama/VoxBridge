@@ -322,6 +322,25 @@ async fn doubao_buffers_decodable_mp3_and_rejects_a_missing_final_or_provider_er
 }
 
 #[tokio::test]
+async fn doubao_distinguishes_auth_credits_and_permission_without_echoing_the_response() {
+    for (status, expected) in [
+        ("401 Unauthorized", "认证失败"),
+        ("402 Payment Required", "额度不足"),
+        ("403 Forbidden", "所属项目"),
+    ] {
+        let (address, server) = http_server(status, b"private provider detail".to_vec());
+        let p = profile(doubao::ADAPTER, address);
+        let error = synthesize(&p, endpoint(&p).unwrap(), "Hi", "mock-key")
+            .await
+            .unwrap_err();
+        assert!(error.contains(expected));
+        assert!(error.contains(&format!("HTTP {}", &status[..3])));
+        assert!(!error.contains("private provider detail"));
+        server.join().unwrap();
+    }
+}
+
+#[tokio::test]
 async fn openai_http_sends_exact_profile_and_returns_decodable_audio() {
     let (address, server) = http_server("200 OK", MP3.to_vec());
     let mut p = profile("openai_audio_speech", address);
