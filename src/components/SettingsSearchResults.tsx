@@ -10,6 +10,7 @@ const groups: [string, string, string[]][] = [
     ['界面语言', '主题', '关闭主窗口时', '文本翻译面板不透明度', '字幕显示方式', '字幕段落间距'],
   ],
   ['caption-colors-heading', '工作台字幕', ['字号']],
+  ['nicknames-heading', '昵称表管理', ['识别热词']],
   ['listening-language-heading', '监听字幕', ['识别语言', '字幕语言', '字幕翻译上下文']],
   [
     'composer-heading',

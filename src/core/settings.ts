@@ -23,6 +23,7 @@ import {
 import type { ComposerSettings, ProviderProfile, Settings, Stage } from './types';
 import { parseSubtitleAppearance, subtitleDefaults } from './overlay';
 import { parseProfilePresets } from './profile-presets';
+import { parseNicknames, recognitionNicknames } from './nicknames';
 
 import { captionColorDefaults, parseCaptionColors } from './caption-colors';
 export { captionColorDefaults } from './caption-colors';
@@ -31,6 +32,7 @@ export const defaults: Settings = {
   uiLanguage: 'zh-CN',
   schemaVersion: 1,
   translationPromptPresets: [],
+  nicknames: [],
   sourceLanguage: '简体中文',
   targetLanguage: '英语',
   listening: { sourceLanguage: '自动识别', targetLanguage: '简体中文' },
@@ -168,6 +170,30 @@ export function profileFor(settings: Settings, stage: Stage): ProviderProfile {
       voice: '',
     }
   );
+}
+
+export function translationRequestProfile(
+  settings: Settings,
+): ProviderProfile & { nicknames?: string[] } {
+  const profile = profileFor(settings, 'translation');
+  return settings.nicknames.length
+    ? { ...profile, nicknames: settings.nicknames.map(({ name }) => name) }
+    : profile;
+}
+
+export function recognitionRequestProfile(
+  settings: Settings,
+): ProviderProfile & { hotwords?: string[] } {
+  const profile = profileFor(settings, 'asr');
+  if (
+    profile.adapter !== 'qwen_dashscope_asr' ||
+    !['qwen-audio-3.0-asr-flash-streaming', 'qwen-audio-3.1-asr-flash-streaming'].includes(
+      profile.modelId,
+    )
+  )
+    return profile;
+  const hotwords = recognitionNicknames(settings.nicknames);
+  return hotwords.length ? { ...profile, hotwords } : profile;
 }
 
 function parseComposerSettings(value: unknown): ComposerSettings {
@@ -316,6 +342,7 @@ export function parseSettings(value: unknown): Settings {
     mainWindowCloseBehavior: input.mainWindowCloseBehavior === 'quit' ? 'quit' : 'hide',
     automaticUpdates: input.automaticUpdates === true,
     captionColors: parseCaptionColors(input.captionColors),
+    nicknames: parseNicknames(input.nicknames),
     textTranslationOpacity: textPanelOpacity(input.textTranslationOpacity),
     textOverlay: parseTextOverlayAppearance(input.textOverlay),
     captionSpacing:

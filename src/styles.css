@@ -802,6 +802,13 @@ nav button[aria-current='page'] {
   width: 100%;
   font-size: 13px;
 }
+.preset-editor-form .nickname-hotword {
+  display: flex;
+  align-items: center;
+}
+.preset-editor-form .nickname-hotword input {
+  width: auto;
+}
 .preset-editor .preset-editor-form input:focus {
   border-color: var(--composer-focus-border);
   box-shadow:

@@ -62,7 +62,15 @@ import ListeningStatus, {
   ListeningNotice,
   type ListeningProgress,
 } from './components/ListeningStatus';
-import { defaults, loadSettings, profileFor, saveSettings, validateProfile } from './core/settings';
+import {
+  defaults,
+  loadSettings,
+  profileFor,
+  recognitionRequestProfile,
+  saveSettings,
+  translationRequestProfile,
+  validateProfile,
+} from './core/settings';
 import type {
   CaptureSource,
   ListeningEvent,
@@ -745,7 +753,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
   async function beginListening() {
     if (listeningRef.current) return;
     const source = captureSources.find((item) => captureSourceKey(item) === captureSourceId);
-    const asrProfile = profileFor(settings, 'asr');
+    const asrProfile = recognitionRequestProfile(settings);
     const invalid = validateProfile(asrProfile) || validateProfile(translationProfile);
     if (!source || invalid || asrProfile.adapter === 'pending_asr') {
       setListenError(invalid || '请刷新并选择监听应用，配置语音识别与文字翻译服务。');
@@ -772,7 +780,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
           source,
           sessionId: id,
           asrProfile,
-          translationProfile,
+          translationProfile: translationRequestProfile(settings),
           sourceLanguage: settings.listening.sourceLanguage,
           targetLanguage: settings.listening.targetLanguage,
           subtitleContextMode: settings.subtitleContextMode,
@@ -981,7 +989,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
 
   async function beginVoice(origin: 'main' | 'overlay' = 'main') {
     if (voiceRef.current || composer.busy || !desktop) return;
-    const profile = profileFor(settings, 'asr');
+    const profile = recognitionRequestProfile(settings);
     const invalid = validateProfile(profile);
     if (invalid) {
       if (origin === 'overlay') setOverlayVoiceError(invalid);

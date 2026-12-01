@@ -32,6 +32,7 @@ import { textOverlayAppearanceDefaults } from '../core/text-overlay';
 import CaptionColorPicker from './CaptionColorPicker';
 import Select from './Select';
 import SettingRow from './SettingRow';
+import NicknameEditor from './NicknameEditor';
 import VirtualMicrophone from './VirtualMicrophone';
 import MicrophoneAccess from './MicrophoneAccess';
 import UpdateControls from './UpdateControls';
@@ -450,6 +451,10 @@ export default function SettingsPanel({
               ))}
             </div>
           </section>
+          <NicknameEditor
+            nicknames={draft.nicknames}
+            onChange={(nicknames) => setDraft((current) => ({ ...current, nicknames }))}
+          />
           <section className="preference-section" aria-labelledby="listening-language-heading">
             <h2 id="listening-language-heading">{t('监听字幕')}</h2>
             <div className="preference-card">

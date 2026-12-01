@@ -94,6 +94,7 @@ export interface Settings {
   schemaVersion: 1;
   profiles: ProviderProfile[];
   translationPromptPresets: import('./translation-prompt').TranslationPromptPreset[];
+  nicknames: import('./nicknames').Nickname[];
   active: Record<Stage, string>;
   sourceLanguage: string;
   targetLanguage: string;

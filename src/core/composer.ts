@@ -1,5 +1,5 @@
 import { plannedSpeech, type SpeechPlan, type ConversationTurn } from './speech-plan';
-import { profileFor, validateProfile } from './settings';
+import { profileFor, translationRequestProfile, validateProfile } from './settings';
 import type { ComposerSettings, Settings, SpeechProgress } from './types';
 
 export type ComposerPhase =
@@ -113,7 +113,7 @@ export class ComposerController {
     const route = input.route ?? settings.composer.route;
     const needsTranslation = input.action === 'translate' || output === 'translation';
     if (!text || [...text].length > 2000) throw new Error('请输入 1–2000 字的内容。');
-    const translationProfile = profileFor(settings, 'translation');
+    const translationProfile = translationRequestProfile(settings);
     const speechProfile = profileFor(settings, 'tts');
     if (input.action === 'speak') {
       const invalid = validateProfile(speechProfile);

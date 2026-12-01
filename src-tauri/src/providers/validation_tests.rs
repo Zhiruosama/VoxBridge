@@ -94,6 +94,7 @@ async fn long_text_tool_sends_and_receives_the_full_text() {
         &TranslationContext::default(),
         None,
         None,
+        &[],
         timeout,
     )
     .await;
@@ -886,6 +887,7 @@ async fn outgoing_translation_keeps_same_speaker_context_separate_through_retry(
         &TranslationContext::default(),
         None,
         Some(ExpressionRequest::Translation(&previous)),
+        &["murane".into(), "MAKER_SENTINEL".into()],
         TRANSLATION_TIMEOUT,
     )
     .await
@@ -899,10 +901,16 @@ async fn outgoing_translation_keeps_same_speaker_context_separate_through_retry(
         assert!(system.contains("保留原文明说的人称"));
         assert!(system.contains("不要用泛指的 you"));
         assert!(!system.contains(&previous[0]));
+        assert!(system.contains("ordinary meaning"));
+        assert!(!system.contains("MAKER_SENTINEL"));
         assert!(request.get("response_format").is_none());
         let data: serde_json::Value =
             serde_json::from_str(messages[1]["content"].as_str().unwrap()).unwrap();
         assert_eq!(data["history"], serde_json::json!(previous));
+        assert_eq!(
+            data["nicknames"],
+            serde_json::json!(["murane", "MAKER_SENTINEL"])
+        );
         assert_eq!(data["currentText"], current);
     }
     assert_eq!(requests[0]["messages"][1], requests[1]["messages"][1]);
@@ -986,6 +994,7 @@ async fn live_outgoing_subject_comparison() {
                     &TranslationContext::default(),
                     None,
                     outgoing.then_some(ExpressionRequest::Translation(&history)),
+                    &[],
                     TRANSLATION_TIMEOUT,
                 )
                 .await;

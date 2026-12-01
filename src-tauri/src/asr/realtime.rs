@@ -16,6 +16,18 @@ pub(crate) fn endpoint(profile: &AsrProfile) -> Result<url::Url, String> {
     {
         return Err("请配置实时 ASR 协议及模型。".into());
     }
+    if supports_vocabulary(profile) {
+        crate::providers::validate_nicknames(&profile.hotwords)?;
+        if profile.hotwords.iter().any(|word| {
+            if word.is_ascii() {
+                word.split_ascii_whitespace().count() > 7
+            } else {
+                word.chars().count() > 15
+            }
+        }) {
+            return Err("昵称表参数无效。".into());
+        }
+    }
     let url = url::Url::parse(profile.base_url.trim()).map_err(|_| "实时 ASR 地址无效。")?;
     let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
     if (url.scheme() != "wss" && !(local && url.scheme() == "ws"))
@@ -145,10 +157,26 @@ async fn receive(socket: &mut Socket) -> Result<Value, String> {
     }
 }
 
+fn supports_vocabulary(profile: &AsrProfile) -> bool {
+    profile.adapter == "qwen_dashscope_asr"
+        && matches!(
+            profile.model_id.as_str(),
+            "qwen-audio-3.0-asr-flash-streaming" | "qwen-audio-3.1-asr-flash-streaming"
+        )
+}
+
 // Language hints are opt-in via the existing listening-language setting. Unknown
 // models retain their previous payload rather than inheriting unverified features.
 fn start_message(profile: &AsrProfile, task_id: &str, language: &str) -> Value {
     let mut message = json!({"header":{"action":"run-task","task_id":task_id,"streaming":"duplex"},"payload":{"task_group":"audio","task":"asr","function":"recognition","model":profile.model_id,"parameters":{"format":"pcm","sample_rate":16000,"max_sentence_silence":650,"multi_threshold_mode_enabled":true},"input":{}}});
+    if supports_vocabulary(profile) && !profile.hotwords.is_empty() {
+        let vocabulary: serde_json::Map<String, Value> = profile
+            .hotwords
+            .iter()
+            .map(|word| (word.clone(), json!(4)))
+            .collect();
+        message["payload"]["parameters"]["vocabulary"] = Value::Object(vocabulary);
+    }
     if matches!(
         profile.model_id.as_str(),
         "qwen-audio-3.0-asr-flash-streaming" | "qwen-audio-3.1-asr-flash-streaming"
