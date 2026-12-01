@@ -1,4 +1,4 @@
-//! Bounded TTS output. MiniMax streams PCM; compatible HTTP responses use buffered decoding.
+//! Bounded TTS output. MiniMax streams PCM; HTTP responses use buffered decoding.
 use futures_util::{SinkExt, StreamExt};
 use rodio::{buffer::SamplesBuffer, Decoder, DeviceSinkBuilder, Player, Source};
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,7 @@ use tokio_tungstenite::tungstenite::{
 };
 use tokio_util::sync::CancellationToken;
 
+mod doubao;
 mod options;
 mod playback_control;
 use playback_control::PlaybackControl;
@@ -256,7 +257,7 @@ pub(crate) fn endpoint(profile: &SpeechProfile) -> Result<url::Url, String> {
     if profile.stage != "tts"
         || !matches!(
             profile.adapter.as_str(),
-            "minimax_tts_ws" | "openai_audio_speech"
+            "minimax_tts_ws" | "openai_audio_speech" | doubao::ADAPTER
         )
     {
         return Err("不支持的语音合成协议。".into());
@@ -290,7 +291,9 @@ pub(crate) fn endpoint(profile: &SpeechProfile) -> Result<url::Url, String> {
     {
         return Err("API 地址不能包含凭据、查询参数或片段。".into());
     }
-    if !ws {
+    if profile.adapter == doubao::ADAPTER {
+        doubao::set_voice_path(&mut url, profile.voice.trim())?;
+    } else if profile.adapter == "openai_audio_speech" {
         let path = url.path().trim_end_matches('/');
         if path.ends_with("/audio/speech") {
             return Err("请填写 API 根地址，不包含 /audio/speech。".into());
@@ -368,6 +371,9 @@ async fn synthesize(
     text: &str,
     key: &str,
 ) -> Result<Vec<u8>, String> {
+    if profile.adapter == doubao::ADAPTER {
+        return doubao::synthesize(profile, url, text, key).await;
+    }
     synthesize_response(profile, url, text, key, None).await
 }
 
