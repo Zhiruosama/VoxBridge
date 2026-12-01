@@ -874,8 +874,8 @@ fn subtitle_context_test_key() -> String {
 #[tokio::test]
 async fn outgoing_translation_keeps_same_speaker_context_separate_through_retry() {
     let previous = ["我刚加了一个开关。".to_owned()];
-    let current = "现在就能打开了。";
-    let (url, server) = sequence(vec!["现在就能打开了。", "Now I can turn it on."]);
+    let current = "murane，现在就能打开了。";
+    let (url, server) = sequence(vec!["", "Murane, now I can turn it on."]);
     let translated = request_translation_mode(
         url,
         "fixture".into(),
@@ -892,7 +892,7 @@ async fn outgoing_translation_keeps_same_speaker_context_separate_through_retry(
     )
     .await
     .unwrap();
-    assert_eq!(translated, "Now I can turn it on.");
+    assert_eq!(translated, "Murane, now I can turn it on.");
     let requests = server.join().unwrap();
     assert_eq!(requests.len(), 2);
     for request in &requests {
@@ -907,13 +907,27 @@ async fn outgoing_translation_keeps_same_speaker_context_separate_through_retry(
         let data: serde_json::Value =
             serde_json::from_str(messages[1]["content"].as_str().unwrap()).unwrap();
         assert_eq!(data["history"], serde_json::json!(previous));
-        assert_eq!(
-            data["nicknames"],
-            serde_json::json!(["murane", "MAKER_SENTINEL"])
-        );
+        assert_eq!(data["nicknames"], serde_json::json!(["murane"]));
         assert_eq!(data["currentText"], current);
     }
     assert_eq!(requests[0]["messages"][1], requests[1]["messages"][1]);
+}
+
+#[test]
+fn a_large_nickname_list_only_sends_matches_in_the_current_text() {
+    let mut names = (0..197)
+        .map(|index| format!("player{index:03}"))
+        .collect::<Vec<_>>();
+    names.extend(["Max".into(), "Duck".into(), "小林".into()]);
+    assert!(validate_nicknames(&names).is_ok());
+    assert_eq!(
+        matching_nicknames(&names, "叫PLAYER196跟duck说小林来了，音量已经maximized。"),
+        ["player196", "Duck", "小林"],
+    );
+    assert!(matching_nicknames(&names, "duck_fan shared their screen").is_empty());
+    assert_eq!(matching_nicknames(&names, &names.join(" ")).len(), 24);
+    names.push("one too many".into());
+    assert!(validate_nicknames(&names).is_err());
 }
 
 #[tokio::test]
