@@ -102,6 +102,23 @@ describe('provider presets', () => {
     expect(settings.active.translation).toBe(defaults.active.translation);
     expect(settings.active.tts).toBe(defaults.active.tts);
   });
+  it('stores the optional style prompt only for the edited Doubao speech profile', () => {
+    const settings = applyProviderPreset(structuredClone(defaults), doubaoTtsPreset.id);
+    const profile = profileFor(settings, 'tts');
+    expect(profileFor(parseSettings(settings), 'tts').doubaoStylePrompt).toBeUndefined();
+
+    profile.doubaoStylePrompt = '  语气平静克制。  ';
+    const miniMax = settings.profiles.find((item) => item.id === 'tts-default')!;
+    miniMax.doubaoStylePrompt = 'ignore this';
+    const saved = parseSettings(JSON.parse(JSON.stringify(settings)));
+    expect(profileFor(saved, 'tts').doubaoStylePrompt).toBe('语气平静克制。');
+    expect(
+      saved.profiles.find((item) => item.id === miniMax.id)?.doubaoStylePrompt,
+    ).toBeUndefined();
+
+    profile.doubaoStylePrompt = '\n  ';
+    expect(profileFor(parseSettings(settings), 'tts').doubaoStylePrompt).toBeUndefined();
+  });
   it('does not import arbitrary thinking options or leak fields across stages', () => {
     const input = structuredClone(defaults);
     Object.assign(input.profiles[1], { thinking: 'unsafe', apiKey: 'never-save' });

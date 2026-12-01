@@ -42,6 +42,7 @@ pub(super) fn profile(adapter: &str, base_url: String) -> SpeechProfile {
         language: None,
         speed: 1.0,
         speech_options: options::SpeechOptions::default(),
+        doubao_style_prompt: None,
         id: "test-profile".into(),
         stage: "tts".into(),
         adapter: adapter.into(),
@@ -268,6 +269,7 @@ async fn doubao_assembles_audio_across_http_chunks_and_encodes_the_voice_path() 
     p.voice = "voice/语音".into();
     p.language = Some("粤语".into());
     p.speed = 1.25;
+    p.doubao_style_prompt = Some("  语气平静克制。  ".into());
     let audio = synthesize(&p, endpoint(&p).unwrap(), "最近點呀？", "mock-key")
         .await
         .unwrap();
@@ -279,7 +281,7 @@ async fn doubao_assembles_audio_across_http_chunks_and_encodes_the_voice_path() 
     let payload: Value = serde_json::from_str(payload).unwrap();
     assert_eq!(
         payload,
-        json!({"model_id":"doubao-seed-tts-3.0","text":"最近點呀？","language_code":"yue","output_format":{"format":"mp3","sample_rate":24000},"voice_settings":{"speed":1.25},"enable_subtitle":false})
+        json!({"model_id":"doubao-seed-tts-3.0","text":"最近點呀？","language_code":"yue","output_format":{"format":"mp3","sample_rate":24000},"voice_settings":{"speed":1.25,"instructions":["语气平静克制。"]},"enable_subtitle":false})
     );
 }
 
@@ -291,7 +293,8 @@ async fn doubao_buffers_decodable_mp3_and_rejects_a_missing_final_or_provider_er
     let final_event =
         json!({"event":"final","is_final":true,"reason":"TTS_STREAM_FINAL_REASON_CLOSED"});
     let (address, server) = http_server("200 OK", format!("{audio}\n{final_event}\n").into_bytes());
-    let p = profile(doubao::ADAPTER, address);
+    let mut p = profile(doubao::ADAPTER, address);
+    p.doubao_style_prompt = Some("  \n  ".into());
     let result = synthesize(&p, endpoint(&p).unwrap(), "你好", "mock-key")
         .await
         .unwrap();
@@ -301,6 +304,7 @@ async fn doubao_buffers_decodable_mp3_and_rejects_a_missing_final_or_provider_er
     let payload: Value = serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
     assert_eq!(payload["output_format"]["format"], "mp3");
     assert_eq!(payload["language_code"], "auto");
+    assert_eq!(payload["voice_settings"], json!({"speed": 1.0}));
 
     for (body, expected) in [
         (format!("{audio}\n"), "语音响应中断。"),

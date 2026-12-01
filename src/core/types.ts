@@ -40,6 +40,7 @@ export interface ProviderProfile {
   speakerLabels?: boolean;
   speed?: number;
   speechOptions?: import('./speech-options').SpeechOptions;
+  doubaoStylePrompt?: string;
   modelPresets?: ProfilePreset[];
   voicePresets?: ProfilePreset[];
   thinking?: 'enabled' | 'disabled';

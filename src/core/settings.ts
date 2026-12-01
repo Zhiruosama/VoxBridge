@@ -270,6 +270,10 @@ export function parseSettings(value: unknown): Settings {
       throw new Error('语速应在 0.5–2.0 倍之间。');
     const invalid = validateEndpoint(p.baseUrl as string, adapter);
     if (invalid) throw new Error(invalid);
+    const doubaoStylePrompt =
+      adapter === 'doubao_tts_http' && typeof p.doubaoStylePrompt === 'string'
+        ? p.doubaoStylePrompt.trim()
+        : '';
     const translationPrompt =
       typeof p.translationPrompt === 'string' ? p.translationPrompt : defaultTranslationPrompt;
     const savedPromptPreset =
@@ -296,6 +300,7 @@ export function parseSettings(value: unknown): Settings {
       ...(stage === 'tts' && p.speechOptions !== undefined
         ? { speechOptions: parseSpeechOptions(p.speechOptions) }
         : {}),
+      ...(doubaoStylePrompt ? { doubaoStylePrompt } : {}),
       ...(p.modelPresets !== undefined
         ? { modelPresets: parseProfilePresets(p.modelPresets) }
         : {}),
