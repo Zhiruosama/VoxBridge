@@ -146,6 +146,7 @@ describe('composer operation', () => {
       {
         previewDeviceId: '__system_default__',
         sendDeviceId: '__virtual_microphone__',
+        sendVolume: 100,
         monitorEnabled: true,
       },
       'send',

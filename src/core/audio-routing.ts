@@ -3,6 +3,14 @@ import type { AudioRouting, OutputDevice } from './types';
 export const systemDefaultOutputId = '__system_default__';
 export const virtualMicrophoneOutputId = '__virtual_microphone__';
 
+export const defaultSendVolume = 100;
+export const maxSendVolume = 200;
+export function validSendVolume(value: unknown): value is number {
+  return (
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= maxSendVolume
+  );
+}
+
 /** Upgrade only exact, unambiguous Windows device names; never guess a route. */
 export function migrateLegacyOutputRouting(
   audio: AudioRouting,

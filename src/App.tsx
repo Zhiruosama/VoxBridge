@@ -110,13 +110,18 @@ import {
   finishListening,
   stopSpeech,
   setSpeechMonitoring,
+  setSpeechSendVolume,
   translate,
   translateExpression,
   translateSpeech,
 } from './bridge';
 
 import { captureSourceKey, captureSourceLabel } from './core/capture-sources';
-import { migrateLegacyOutputRouting } from './core/audio-routing';
+import {
+  defaultSendVolume,
+  migrateLegacyOutputRouting,
+  validSendVolume,
+} from './core/audio-routing';
 import { ComposerSetupError, preflightComposer } from './core/composer-preflight';
 import { inspectSpeechOutput } from './bridge';
 import { useTextSelection } from './hooks/useTextSelection';
@@ -403,6 +408,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
 
   const translationProfile = profileFor(settings, 'translation');
   const speechSpeed = profileFor(settings, 'tts').speed ?? 1;
+  const sendVolume = settings.audio.sendVolume ?? defaultSendVolume;
   const overlayVersionRef = useRef(0);
   const [overlayReady, setOverlayReady] = useState(!desktop);
   const [overlayError, setOverlayError] = useState('');
@@ -468,6 +474,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
       enabled: page === 'workspace' && overlayVoiceReady,
       targetLanguage: settings.targetLanguage,
       speed: speechSpeed,
+      sendVolume,
       queue: queueView,
       error: Array.from(overlayVoiceError).slice(0, 400).join(''),
       draft: overlayDraft,
@@ -479,6 +486,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     settings.composer.voiceInputMode,
     settings.targetLanguage,
     speechSpeed,
+    sendVolume,
     queueView,
     page,
     overlayReady,
@@ -554,6 +562,19 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
           accepted: false,
           error: '请先在主窗口保存设置并返回字幕页。',
         });
+      return;
+    }
+    if (request.action === 'sendVolume') {
+      if (!validSendVolume(request.volume)) return;
+      const next = { ...settings, audio: { ...settings.audio, sendVolume: request.volume } };
+      if (persist(next, true)) {
+        setOverlayVoiceError('');
+        void setSpeechSendVolume(request.volume).catch(() =>
+          setOverlayVoiceError('发送音量调整失败，请重试。'),
+        );
+      } else {
+        setOverlayVoiceError('发送音量调整失败，请重试。');
+      }
       return;
     }
     if (request.action === 'speed') {

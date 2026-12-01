@@ -137,6 +137,9 @@ export async function stopSpeech(requestId: string) {
 export async function toggleSpeechPlayback(requestId: string) {
   if (desktop) await invoke('toggle_speech_playback', { requestId });
 }
+export async function setSpeechSendVolume(volume: number) {
+  if (desktop) await invoke('set_speech_send_volume', { volume });
+}
 export async function configurePlaybackShortcut(shortcut: string) {
   if (desktop) await invoke('configure_playback_shortcut', { shortcut });
 }

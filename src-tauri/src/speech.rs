@@ -7,7 +7,7 @@ use std::{
     collections::VecDeque,
     io::Cursor,
     sync::{
-        atomic::{AtomicBool, AtomicU8, Ordering},
+        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
     time::{Duration, Instant},
@@ -23,6 +23,10 @@ use playback_control::PlaybackControl;
 
 const MAX_AUDIO: usize = 8 * 1024 * 1024;
 const STOPPED: &str = "语音已停止。";
+pub(crate) const MAX_SEND_VOLUME: u16 = 200;
+pub(crate) const fn default_send_volume() -> u16 {
+    100
+}
 
 pub struct AudioGate(pub Arc<tokio::sync::Semaphore>);
 
@@ -37,6 +41,8 @@ struct Registry {
     active: Option<Arc<ActiveSpeech>>,
     cancelled: VecDeque<String>,
     monitor_overrides: VecDeque<(String, bool)>,
+    // Retain the latest adjustment for queued jobs carrying an older routing snapshot.
+    send_volume: Option<u16>,
 }
 #[derive(Default)]
 pub struct SpeechState(Arc<Mutex<Registry>>);
@@ -77,9 +83,14 @@ impl SpeechState {
 
     #[cfg(test)]
     fn begin(&self, id: &str) -> Result<Job, String> {
-        self.begin_monitor(id, false)
+        self.begin_playback(id, false, None)
     }
-    fn begin_monitor(&self, id: &str, enabled: bool) -> Result<Job, String> {
+    fn begin_playback(
+        &self,
+        id: &str,
+        enabled: bool,
+        send_volume: Option<u16>,
+    ) -> Result<Job, String> {
         if id.is_empty() || id.len() > 128 {
             return Err("请求标识无效。".into());
         }
@@ -105,7 +116,9 @@ impl SpeechState {
             id: id.into(),
             token,
             monitor: Arc::new(AtomicBool::new(enabled)),
-            playback: Arc::default(),
+            playback: Arc::new(PlaybackControl::new(
+                send_volume.map(|volume| registry.send_volume.unwrap_or(volume)),
+            )),
         });
         registry.active = Some(active.clone());
         Ok(Job {
@@ -131,6 +144,18 @@ impl SpeechState {
         }
         Ok(())
     }
+    fn set_send_volume(&self, volume: u16) -> Result<(), String> {
+        if volume > MAX_SEND_VOLUME {
+            return Err("发送音量应在 0–200% 之间。".into());
+        }
+        let mut registry = self.0.lock().map_err(|_| "任务状态不可用。")?;
+        registry.send_volume = Some(volume);
+        if let Some(active) = &registry.active {
+            active.playback.set_send_volume(volume);
+        }
+        Ok(())
+    }
+
     fn cancel(&self, id: String) -> Result<(), String> {
         if id.is_empty() || id.len() > 128 {
             return Err("请求标识无效。".into());
@@ -185,6 +210,8 @@ pub struct SpeechProfile {
 pub struct Routing {
     preview_device_id: String,
     send_device_id: String,
+    #[serde(default = "default_send_volume")]
+    send_volume: u16,
     #[serde(default)]
     monitor_enabled: bool,
 }
@@ -622,11 +649,12 @@ fn playback(
     }
     let sink = Player::connect_new(stream.mixer());
     let mut monitor = monitor::LocalMonitor::new(monitor_device, monitoring, output_id);
+    let mut session = control.session();
+    session.apply_send_volume(&sink, &mut monitor);
     if monitor.tick(&channel, &request_id, false) {
         monitor.buffered(source.clone(), Duration::ZERO);
     }
     sink.append(source.clone());
-    let mut session = control.session();
     session.start(&channel, &request_id);
     loop {
         if token.is_cancelled() {
@@ -638,7 +666,7 @@ fn playback(
             token.cancel();
             return Err("播放设备已断开或发生错误。".into());
         }
-        let paused = session.update(&sink, &monitor, &channel, &request_id);
+        let paused = session.update(&sink, &mut monitor, &channel, &request_id);
         if monitor.tick(&channel, &request_id, paused) {
             monitor.buffered(source.clone(), sink.get_pos());
         }
@@ -752,11 +780,16 @@ async fn execute_inner(
         return Err("语音文字须为 1–2000 字。".into());
     }
     let device = routing.destination(&route)?;
-    let job = state.begin_monitor(
+    let sending = matches!(route, Route::Send);
+    if sending && routing.send_volume > MAX_SEND_VOLUME {
+        return Err("发送音量应在 0–200% 之间。".into());
+    }
+    let job = state.begin_playback(
         &request_id,
-        routing.monitor_enabled && matches!(route, Route::Send),
+        sending && routing.monitor_enabled,
+        sending.then_some(routing.send_volume),
     )?;
-    let monitor_device = if matches!(route, Route::Send) && !routing.preview_device_id.is_empty() {
+    let monitor_device = if sending && !routing.preview_device_id.is_empty() {
         Some(routing.preview_device_id.clone())
     } else {
         None
@@ -857,6 +890,14 @@ async fn execute_inner(
     let (result, phase) = speech_outcome(result, played);
     progress(&on_progress, &request_id, phase);
     result
+}
+
+#[tauri::command]
+pub fn set_speech_send_volume(
+    volume: u16,
+    state: tauri::State<'_, SpeechState>,
+) -> Result<(), String> {
+    state.set_send_volume(volume)
 }
 
 #[tauri::command]

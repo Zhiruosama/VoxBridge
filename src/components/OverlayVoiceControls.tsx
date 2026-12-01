@@ -18,6 +18,7 @@ import { recordDiagnostic } from '../diagnostics';
 import type { OverlayVoiceRequest, OverlayVoiceState } from '../core/types';
 import VoiceActivity from './VoiceActivity';
 import SpeechSpeedPicker from './SpeechSpeedPicker';
+import SendVolumePicker from './SendVolumePicker';
 
 export default function OverlayVoiceControls({
   leading,
@@ -225,6 +226,15 @@ export default function OverlayVoiceControls({
       <div className="overlay-voice-actions">
         {leading}
         <SendQueueControls view={voice.queue} onAction={(action) => void request(action)} />
+        <SendVolumePicker
+          value={voice.sendVolume}
+          disabled={!ready || !voice.enabled}
+          onChange={(volume) =>
+            void overlayVoiceAction({ action: 'sendVolume', volume }).catch((failure) =>
+              setError(String(failure)),
+            )
+          }
+        />
         <SpeechSpeedPicker
           value={voice.speed}
           disabled={!ready || !voice.enabled}

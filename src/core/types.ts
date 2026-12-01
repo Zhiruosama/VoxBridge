@@ -12,6 +12,7 @@ export interface AudioRouting {
   inputDeviceId?: string;
   previewDeviceId: string;
   sendDeviceId: string;
+  sendVolume?: number;
   monitorEnabled?: boolean;
 }
 export interface SpeechProgress {
@@ -268,6 +269,7 @@ export interface OverlayVoiceState {
   enabled: boolean;
   targetLanguage: string;
   speed: number;
+  sendVolume: number;
   queue: import('./send-queue').QueueView;
   error: string;
   draft: string;
@@ -279,4 +281,5 @@ export type OverlayVoiceRequest =
   | { action: 'send'; text: string; requestId?: string }
   | { action: 'subtitleContent'; bilingual: boolean }
   | { action: 'speed'; speed: number }
+  | { action: 'sendVolume'; volume: number }
   | import('./send-queue').QueueAction;

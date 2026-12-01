@@ -176,6 +176,7 @@ describe('provider profiles', () => {
       previewDeviceId: '__system_default__',
       sendDeviceId: '__virtual_microphone__',
       monitorEnabled: false,
+      sendVolume: 100,
     });
     const withAudio = {
       ...input,
@@ -185,7 +186,20 @@ describe('provider profiles', () => {
       previewDeviceId: 'headphones',
       sendDeviceId: 'virtual',
       monitorEnabled: false,
+      sendVolume: 100,
     });
+  });
+  it('round-trips a custom send volume and recovers invalid or missing percentages', () => {
+    for (const sendVolume of [0, 65, 200]) {
+      expect(
+        parseSettings({ ...defaults, audio: { ...defaults.audio, sendVolume } }).audio.sendVolume,
+      ).toBe(sendVolume);
+    }
+    for (const sendVolume of [undefined, NaN, -1, 65.5, 201, '65']) {
+      expect(
+        parseSettings({ ...defaults, audio: { ...defaults.audio, sendVolume } }).audio.sendVolume,
+      ).toBe(100);
+    }
   });
   it('defaults sending to a virtual microphone, previews to the system, and preserves explicit routes', () => {
     const settings = structuredClone(defaults);
@@ -212,6 +226,7 @@ describe('provider profiles', () => {
       previewDeviceId: 'headphones',
       sendDeviceId: 'virtual',
       monitorEnabled: true,
+      sendVolume: 125,
     };
     expect(parseSettings(settings).audio).toEqual(settings.audio);
     expect(
