@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 /** Portalled so the floating caption's clipping never cuts off the slider. */
@@ -23,9 +23,27 @@ export default function SpeechSliderPicker({
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open || !trigger.current || !panel.current) return;
+    const anchor = trigger.current.getBoundingClientRect();
+    const { width, height } = panel.current.getBoundingClientRect();
+    const margin = 12;
+    const gap = 8;
+    const above = anchor.top - height - gap;
+    setPosition({
+      left: Math.max(
+        margin,
+        Math.min(anchor.left + (anchor.width - width) / 2, window.innerWidth - width - margin),
+      ),
+      top:
+        above >= margin
+          ? above
+          : Math.max(margin, Math.min(anchor.bottom + gap, window.innerHeight - height - margin)),
+    });
+  }, [open, heading]);
   useEffect(() => {
     if (!open) return;
-    panel.current?.querySelector('input')?.focus();
+    panel.current?.querySelector('input')?.focus({ preventScroll: true });
     const dismiss = (event: PointerEvent) => {
       if (
         event.target instanceof Node &&
@@ -64,16 +82,7 @@ export default function SpeechSliderPicker({
         disabled={disabled}
         aria-description={description}
         title={description}
-        onClick={() => {
-          if (!open && trigger.current) {
-            const anchor = trigger.current.getBoundingClientRect();
-            setPosition({
-              left: Math.max(12, Math.min(anchor.right - 220, window.innerWidth - 232)),
-              top: Math.max(12, Math.min(anchor.top - 100, window.innerHeight - 108)),
-            });
-          }
-          setOpen(!open);
-        }}
+        onClick={() => setOpen((current) => !current)}
       >
         {triggerContent}
       </button>
