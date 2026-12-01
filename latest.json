@@ -1,19 +1,19 @@
 {
-  "version": "0.6.4",
-  "notes": "VoxBridge 0.6.4",
-  "pub_date": "2026-11-26T07:34:39.388Z",
+  "version": "0.6.5",
+  "notes": "VoxBridge 0.6.5",
+  "pub_date": "2026-12-01T08:22:57.482Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdHd4eUNVVzhWTmFLTDNocS92YlBGK0xxa1dyTis4TGh6NzJVRVQzcFZVOE5ackdIdG5JT0x5SVgzSTdBWWNNdnI5a29vUXVrMzlRWXQwSnlGcGwxZGF0ZldRR2hrR2dZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1Njc4Mzg4CWZpbGU6Vm94QnJpZGdlXzAuNi40X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjYuNApBOWNWTUF2VEh5VzFRMzJvS2lydGJ3Rm5ZR3BacHVvbG9ZbVZ2eFpjb3lzUE9GSXp1aGV2dXJIcmNIQS9nbjFRK1dCZTZ2R1NDWE5RWEE2ckhpWnhCZz09Cg==",
-      "url": "https://github.com/Zhiruosama/VoxBridge/releases/download/v0.6.4/VoxBridge_0.6.4_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdHd4eUNVVzhWTmNwSGFweWxVL1IwTU01NGdaY0xMTUVqZTRtT1dMYmlmTEhvZ25kcXc1VkRjc3kreG84RHN2QlNNQTVzSkx3ZlljWWtHRHJXQzJrQkZ3RFRnSThHa0FjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTEzMzA4CWZpbGU6Vm94QnJpZGdlXzAuNi41X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjYuNQptMmladytWUHVCRlFYZG5xV2F1MDNiTjZtbVB1WHQzWWp0em55djdaMWhOUCtuZG9TYldMck85TzVXd2pqK3p1cWxSTUFaZ2lTTXVYRjhQRjNDQXhEUT09Cg==",
+      "url": "https://github.com/Zhiruosama/VoxBridge/releases/download/v0.6.5/VoxBridge_0.6.5_x64-setup.exe"
     },
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdHd4eUNVVzhWTlYzdm95WDRVNWhZUFdMNjRMUFVJblkxM3BpcjFYU2N6ajk2T2ZkSkdyU3JHblBjQ3g3OW0yeTh0RHR3ZWc4b0JoclMwc3JqMUZEMTl5ZnlZdXJtTndJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1Njc3OTE1CWZpbGU6Vm94QnJpZGdlLmFwcC50YXIuZ3oJdmVyc2lvbjowLjYuNApHRnVLTFAxcWJKcTg5a0tmZ0I0eVhSdGFOUjdrb1hrWXZQVUkwSVVsQ1d4S1U4amV6aUtUTXJYK2dRcjdHWVlMMHA5QTNrZWd2NkE5VTU4bVJHZ25EUT09Cg==",
-      "url": "https://github.com/Zhiruosama/VoxBridge/releases/download/v0.6.4/VoxBridge.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdHd4eUNVVzhWTmRmbHZYZVJNZCtaS2lsQktPRzhGT0dHUURaUjJScUZwb0lYandjVmt1VjdHY1FuOTJxYnlRTDcyWWNEMmZnZm04SUV6U2lLOFl1cSt0bk9rcHprNVFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTEyODY2CWZpbGU6Vm94QnJpZGdlLmFwcC50YXIuZ3oJdmVyc2lvbjowLjYuNQozL3FHY2l6MW8zNkNRc1BHMFhqMVFIQTJYaUFWd0FPWEk2Ylp5Z2hIZjMvVE5jalp3QjRqdnUrdUY0WG1PUEdUaEZGdG9oZGc3V3hVU1Z0KzdVZG9EQT09Cg==",
+      "url": "https://github.com/Zhiruosama/VoxBridge/releases/download/v0.6.5/VoxBridge.app.tar.gz"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdHd4eUNVVzhWTlFxZ3FtOFQ2SmRCVDZ0Wjg1N1VpbndPeWJBd01xZXo1Ym1GQXFzdHU2V1o5QnBsZGRtYlpDZVlxc2hLbk45bXhOOWVlT2dkMnpxU3NrRWtKTm1HeUEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1Njc4MzQxCWZpbGU6Vm94QnJpZGdlXzAuNi40X2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuNi40CkUySVZ2cmRmcWpxL3FnaTZRQUc2SzlFeURjWWNad2plQlRGd2lDRHIwTWFsZEo1WkFRdVY2Z2FKcnovd2Q3TnhocFJ0aHc2QUtveEpIaUV4VndJeUNRPT0K",
-      "url": "https://github.com/Zhiruosama/VoxBridge/releases/download/v0.6.4/VoxBridge_0.6.4_arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdHd4eUNVVzhWTmU4cHR1cUdOVjlIazNMY0pNMEsvOHVWOEhscno5TnZJUEpTV3V6bWpCczlRZCtSL1hmNXFtbUJ4ZUx3aUFDS3phdkdYa1hCRkhSTStXaFA5d1dBcFFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTEzMTk2CWZpbGU6Vm94QnJpZGdlXzAuNi41X2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuNi41CkV0a3pTeVdVdFZhak5wUnMvclRmdTJKR0xKNVBMNGpnQk5tQWViRGpUOXFhb1BaVSswTGpFb2FrZmdXZktEdnhZRGd2U2RVMnZWUHg2Nzh2REV0bEJ3PT0K",
+      "url": "https://github.com/Zhiruosama/VoxBridge/releases/download/v0.6.5/VoxBridge_0.6.5_arm64-setup.exe"
     }
   }
 }
