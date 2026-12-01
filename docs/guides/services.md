@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 文字翻译 | 翻译输入文字和识别字幕 | OpenAI 兼容 Chat Completions，含 DeepSeek 预设 |
 | 语音识别 | 监听应用声音、识别麦克风录音 | 豆包实时 WebSocket、Qwen 实时 WebSocket、Qwen HTTP 短音频、OpenAI Audio Transcriptions |
-| 语音合成 | 将文字生成声音 | MiniMax WebSocket、OpenAI 兼容 Speech |
+| 语音合成 | 将文字生成声音 | MiniMax WebSocket、豆包语音合成 3.0、OpenAI 兼容 Speech |
 
 预设只是填表帮助，不代表所有厂商、模型或语言都兼容。相同 API Key 也不意味着接口协议相同。开发者扩展服务时可参考[协议边界](../08-provider-configuration.md)。
 
@@ -22,6 +22,12 @@
 4. 点击页面顶部「保存更改」。
 
 配置和密钥是分别保存的。修改密钥后先保存，再测试服务；保存后重启无需重复输入或加载模板。空白配置不会自动切换到其他已有配置。
+
+### 豆包语音合成 3.0
+
+在「语音合成 → 新增配置」选择「豆包语音合成 3.0」。在火山引擎豆包语音控制台开通语音合成 3.0，把同一项目的语音 API Key 保存到这个配置，再保存更改。默认音色为「团子 3.0」，可换成其他预置音色，或手动填入账号有权使用的 3.0 音色 ID。[语音 API Key 管理](https://console.volcengine.com/speech/new/setting/apikeys?projectName=default) · [官方音色试听](https://docs.volcengine.com/docs/doubao-voice/voice-list-3-0-1?lang=zh)
+
+回到工作台，在输入框下方的音色菜单切换已保存的豆包和 MiniMax 配置。用同一段原文、同一语速和「试听」模式来比较停顿和语气。
 
 ## 确认服务可用
 
