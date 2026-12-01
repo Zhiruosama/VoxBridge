@@ -240,7 +240,8 @@ async fn process_stream(
         let mut chunks = chunks::Chunks::default();
         let provider_sentences = request.asr_profile.is_doubao();
         let mut versions = std::collections::BTreeMap::new();
-        let mut context_window = crate::providers::ContextWindow::default();
+        let mut context_window =
+            crate::providers::ContextWindow::new(request.subtitle_context_mode);
         let mut timings = metrics::RecognitionTimings::default();
         let started = Instant::now();
         let mut tick = tokio::time::interval(Duration::from_millis(200));
@@ -266,7 +267,7 @@ async fn process_stream(
                 // Apply the final's corrections together, including withdrawals, before
                 // taking any context from this batch.
                 for sentence in output.iter().filter(|sentence| chunks.is_correction(sentence)) {
-                    context_window.record(sentence.id, &sentence.text);
+                    context_window.record(sentence.id, sentence.start_ms, &sentence.text);
                 }
                 for sentence in output {
                     let correction = chunks.is_correction(&sentence);
@@ -295,9 +296,9 @@ async fn process_stream(
                     if sentence.final_text && !sentence.text.trim().is_empty() {
                         if !correction {
                             timings.committed(run_started.elapsed().as_millis() as u64);
-                            context_window.record(sentence.id, &sentence.text);
+                            context_window.record(sentence.id, sentence.start_ms, &sentence.text);
                         }
-                        let context = context_window.before(sentence.id);
+                        let context = context_window.before(sentence.id, sentence.start_ms);
                         translations::enqueue_caption(
                             &final_tx,
                             translations::QueuedCaption::new(sentence, context).with_version(version),

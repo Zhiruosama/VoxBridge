@@ -58,7 +58,7 @@ pub(super) async fn run(
         offset_ms: request.offset_ms,
     };
     let processed = async {
-        let mut history = crate::providers::ContextWindow::default();
+        let mut history = crate::providers::ContextWindow::new(request.subtitle_context_mode);
         loop {
             let segment = tokio::select! {
                 biased;
