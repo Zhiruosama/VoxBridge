@@ -4,6 +4,16 @@ import { defaultTranslationPrompt } from './translation-prompt';
 import type { ProviderProfile, Settings } from './types';
 
 // Public connection settings only. Credentials are held separately by the OS.
+export const doubaoTtsPreset = {
+  id: 'provider-doubao-tts',
+  name: '豆包语音合成 3.0',
+  stage: 'tts',
+  adapter: 'doubao_tts_http',
+  baseUrl: 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech',
+  modelId: 'doubao-seed-tts-3.0',
+  voice: 'multi_female_tuanzi_v3_uranus_bigtts',
+} satisfies ProviderProfile;
+
 export const providerPresets: ProviderProfile[] = [
   {
     id: 'provider-doubao-realtime',
@@ -79,6 +89,7 @@ export const providerPresets: ProviderProfile[] = [
     modelId: 'speech-2.8-turbo',
     voice: 'male-qn-qingse',
   },
+  doubaoTtsPreset,
 ];
 
 /** Localize stock labels without translating names supplied by the user. */

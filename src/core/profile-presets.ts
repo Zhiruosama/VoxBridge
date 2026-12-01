@@ -18,6 +18,7 @@ function normalize(value: unknown): ProfilePreset {
     'doubao_realtime_asr',
     'openai_audio_speech',
     'minimax_tts_ws',
+    'doubao_tts_http',
     'openai_chat_completions',
   ];
   if (!adapters.includes(item.adapter as Adapter)) throw new Error('请先选择服务协议。');
