@@ -753,6 +753,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
           translationProfile,
           sourceLanguage: settings.listening.sourceLanguage,
           targetLanguage: settings.listening.targetLanguage,
+          subtitleContextMode: settings.subtitleContextMode,
         },
         receiveListening,
       );

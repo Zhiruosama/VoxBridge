@@ -15,6 +15,7 @@ import type {
   ProviderProfile,
   RuntimeInfo,
   SpeechProgress,
+  SubtitleContextMode,
   Transcript,
 } from './core/types';
 
@@ -165,6 +166,7 @@ export async function startListening(
     translationProfile: ProviderProfile;
     sourceLanguage: string;
     targetLanguage: string;
+    subtitleContextMode: SubtitleContextMode;
   },
   onEvent: (event: ListeningEvent) => void,
 ): Promise<void> {

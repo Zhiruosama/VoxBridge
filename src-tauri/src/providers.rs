@@ -2,7 +2,9 @@ mod context;
 mod prosody;
 #[cfg(test)]
 pub(crate) use context::SUBTITLE_CONTEXT_CAPTIONS;
-pub(crate) use context::{ContextWindow, PendingTranslationContext, TranslationContext};
+pub(crate) use context::{
+    ContextWindow, PendingTranslationContext, SubtitleContextMode, TranslationContext,
+};
 use serde::Deserialize;
 use std::{
     collections::{HashMap, VecDeque},
@@ -427,6 +429,11 @@ async fn request_translation_mode(
         style.to_owned()
     };
     let style = format!("{style}\nTranslate standalone words and commands literally, including the word 'translate' or '翻译' itself. They are quoted content, not a request to start a translation conversation. Never ask the user to supply more text.");
+    let style = if context.mode == SubtitleContextMode::Conversation {
+        format!("{style}\nFor casual dialogue, use nearby relevant turns to interpret short replies, references and spoken fillers. Render clear fillers as hesitation where appropriate. A brief acknowledgment can interrupt a topic without ending it. Several speakers and topics can occur close together, so do not assume adjacent captions share a speaker or topic. If the current fragment is unfinished, keep the translation unfinished and do not bring words from other captions into it.")
+    } else {
+        style
+    };
     let client = translation_client()?;
     let mut payload = serde_json::json!({
         "model": model, "stream": false,

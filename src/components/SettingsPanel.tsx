@@ -493,6 +493,27 @@ export default function SettingsPanel({
                   }
                 />
               </SettingRow>
+              <SettingRow
+                title={t('字幕翻译上下文')}
+                description={t(
+                  '看视频或听讲解可用标准模式。闲聊模式会在短句密集时多参考几条近期字幕。下次开始监听时生效。',
+                )}
+              >
+                <Select
+                  label={t('字幕翻译上下文')}
+                  value={draft.subtitleContextMode}
+                  options={[
+                    { value: 'standard', label: '标准' },
+                    { value: 'conversation', label: '闲聊' },
+                  ]}
+                  onChange={(value) =>
+                    setDraft({
+                      ...draft,
+                      subtitleContextMode: value as Settings['subtitleContextMode'],
+                    })
+                  }
+                />
+              </SettingRow>
             </div>
           </section>
           <section className="preference-section" aria-labelledby="composer-heading">

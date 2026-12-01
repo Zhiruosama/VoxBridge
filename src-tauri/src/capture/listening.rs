@@ -1,5 +1,8 @@
 use super::{CaptureSource, CaptureState};
-use crate::{asr::AsrProfile, providers::TranslationProfile};
+use crate::{
+    asr::AsrProfile,
+    providers::{SubtitleContextMode, TranslationProfile},
+};
 use serde::{Deserialize, Serialize};
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use std::{
@@ -26,6 +29,8 @@ pub struct ListeningRequest {
     translation_profile: TranslationProfile,
     source_language: String,
     target_language: String,
+    #[serde(default)]
+    subtitle_context_mode: SubtitleContextMode,
     #[serde(skip)]
     generation: u32,
     #[serde(skip)]
@@ -202,8 +207,8 @@ impl SegmentProcessor<'_> {
             start_ms: self.offset_ms.saturating_add(segment.start_ms),
             speaker_id: None,
         })?;
-        let context = history.before(segment.sequence).resolve();
-        history.record(segment.sequence, &recognized.text);
+        let context = history.before(segment.sequence, segment.start_ms).resolve();
+        history.record(segment.sequence, segment.start_ms, &recognized.text);
         let text = self
             .translation
             .translate_with_context(&recognized.text, self.source, self.target, token, &context)
