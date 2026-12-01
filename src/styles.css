@@ -2824,15 +2824,15 @@ input[type='range']:focus-visible::-moz-range-thumb {
 .speech-advanced > .preference-card {
   margin-top: 12px;
 }
-.speech-pronunciation {
+.speech-text-setting {
   padding-block: 18px;
   display: grid;
   gap: 10px;
 }
-.speech-pronunciation label {
+.speech-text-setting label {
   font-weight: 550;
 }
-.speech-pronunciation textarea {
+.speech-text-setting textarea {
   min-height: 100px;
   width: 100%;
   resize: vertical;
@@ -2843,7 +2843,7 @@ input[type='range']:focus-visible::-moz-range-thumb {
   color: var(--text);
   font-size: 13px;
 }
-.speech-pronunciation p,
+.speech-text-setting p,
 .speech-markup-help {
   color: var(--muted);
   font-size: 12px;

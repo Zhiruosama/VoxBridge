@@ -36,6 +36,25 @@ export default function SpeechOptionsControls({
   profile: ProviderProfile;
   onChange: (change: Partial<ProviderProfile>) => void;
 }) {
+  if (profile.adapter === 'doubao_tts_http')
+    return (
+      <section className="preference-section" aria-labelledby="speech-expression-heading">
+        <h2 id="speech-expression-heading">{t('语音表达')}</h2>
+        <div className="preference-card">
+          <div className="speech-text-setting">
+            <label htmlFor="doubao-style-prompt">{t('语气提示词')}</label>
+            <textarea
+              id="doubao-style-prompt"
+              aria-describedby="doubao-style-help"
+              value={profile.doubaoStylePrompt ?? ''}
+              onChange={(event) => onChange({ doubaoStylePrompt: event.target.value })}
+              placeholder={t('语气平静克制，句尾轻轻收住，停顿自然。')}
+            />
+            <p id="doubao-style-help">{t('留空时使用豆包默认语气。')}</p>
+          </div>
+        </div>
+      </section>
+    );
   if (profile.adapter !== 'minimax_tts_ws') return null;
   const options = speechOptions(profile);
   const update = (change: Partial<SpeechOptions>) =>
@@ -107,7 +126,7 @@ export default function SpeechOptionsControls({
               }
             />
           </SettingRow>
-          <div className="speech-pronunciation">
+          <div className="speech-text-setting">
             <label htmlFor="speech-pronunciation">{t('发音替换')}</label>
             <textarea
               id="speech-pronunciation"

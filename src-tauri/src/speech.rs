@@ -204,6 +204,8 @@ pub struct SpeechProfile {
     #[serde(default)]
     speech_options: options::SpeechOptions,
     #[serde(default)]
+    doubao_style_prompt: Option<String>,
+    #[serde(default)]
     language: Option<String>,
 }
 #[derive(Deserialize)]

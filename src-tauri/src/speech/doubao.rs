@@ -82,6 +82,15 @@ pub(super) async fn synthesize(
     key: &str,
 ) -> Result<Vec<u8>, String> {
     let language = language_code(profile.language.as_deref())?;
+    let mut voice_settings = json!({"speed": profile.speed});
+    if let Some(prompt) = profile
+        .doubao_style_prompt
+        .as_deref()
+        .map(str::trim)
+        .filter(|prompt| !prompt.is_empty())
+    {
+        voice_settings["instructions"] = json!([prompt]);
+    }
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
@@ -97,7 +106,7 @@ pub(super) async fn synthesize(
             "model_id": profile.model_id.trim(),
             "language_code": language,
             "output_format": {"format": "mp3", "sample_rate": 24000},
-            "voice_settings": {"speed": profile.speed},
+            "voice_settings": voice_settings,
             "enable_subtitle": false,
         }))
         .send()
