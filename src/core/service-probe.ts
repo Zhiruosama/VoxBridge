@@ -28,7 +28,8 @@ export async function probeService(
         return '翻译测试通过，当前服务和模型可用。';
       }
       if (snapshot.stage === 'tts') {
-        await deps.prepareSpeech({ ...snapshot, language: '英语' }, 'Hello.', id);
+        const text = snapshot.adapter === 'doubao_tts_http' ? 'Hi' : 'Hello.';
+        await deps.prepareSpeech({ ...snapshot, language: '英语' }, text, id);
         return '语音生成测试通过，未播放或发送。';
       }
       return '配置与密钥已就绪；请在音频诊断中上传短音频验证识别。';

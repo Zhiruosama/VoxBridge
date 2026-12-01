@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { probeService } from './service-probe';
 import { RequestTask } from './request-task';
 import { defaults, profileFor } from './settings';
+import { doubaoTtsPreset } from './provider-presets';
 function fixture(stage: 'translation' | 'tts' | 'asr' = 'translation') {
   const profile = {
     ...profileFor(defaults, stage),
@@ -36,6 +37,15 @@ describe('explicit service checks', () => {
     expect(await probeService(profile, false, 'test', task, deps)).toContain('未播放');
     expect(deps.prepareSpeech).toHaveBeenCalledTimes(1);
     expect(deps.discardPreparedSpeech).toHaveBeenCalledWith('test');
+  });
+  it('uses two billable characters for the Doubao connection test', async () => {
+    const { deps, task } = fixture('tts');
+    await probeService(doubaoTtsPreset, false, 'test', task, deps);
+    expect(deps.prepareSpeech).toHaveBeenCalledWith(
+      { ...doubaoTtsPreset, language: '英语' },
+      'Hi',
+      'test',
+    );
   });
   it('does not spend a request on missing or unsaved credentials', async () => {
     const { profile, deps, task } = fixture();
