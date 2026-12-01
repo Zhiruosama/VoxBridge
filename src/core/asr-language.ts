@@ -26,10 +26,10 @@ export function parseAsrLanguage(value: unknown): string {
   return typeof value === 'string' && asrLanguages.includes(value) ? value : automaticAsrLanguage;
 }
 
-export function asrLanguageHint(profile: ProviderProfile, language: string): string {
-  if (profile.adapter === 'doubao_realtime_asr')
-    return '豆包实时接口自动识别中文和英语，选择其他语言不会限定识别语言。';
-  if (language !== automaticAsrLanguage && profile.adapter === 'qwen_dashscope_asr') {
+export function asrLanguageHint(profile: ProviderProfile, language: string): string | undefined {
+  if (language === automaticAsrLanguage) return;
+  if (profile.adapter === 'doubao_realtime_asr') return '豆包实时自动识别中英文，忽略所选语言。';
+  if (profile.adapter === 'qwen_dashscope_asr') {
     if (
       !['qwen-audio-3.0-asr-flash-streaming', 'qwen-audio-3.1-asr-flash-streaming'].includes(
         profile.modelId,
@@ -41,5 +41,4 @@ export function asrLanguageHint(profile: ProviderProfile, language: string): str
         ? '当前模型仅启用保留方言表达，不会限定为粤语。'
         : '当前实时模型不支持限定粤语；可改用千问 HTTP 短音频模型。';
   }
-  return '选择音频实际使用的语言可减少误判；混合多种语言时请选择自动识别。';
 }
