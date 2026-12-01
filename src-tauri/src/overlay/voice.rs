@@ -1,3 +1,4 @@
+use crate::speech::{default_send_volume, MAX_SEND_VOLUME};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
@@ -13,6 +14,8 @@ pub struct VoiceSnapshot {
     target_language: String,
     #[serde(default = "normal_speed")]
     speed: f64,
+    #[serde(default = "default_send_volume")]
+    send_volume: u16,
     error: String,
     draft: String,
     #[serde(default)]
@@ -55,6 +58,7 @@ impl Default for VoiceSnapshot {
             enabled: false,
             target_language: "英语".into(),
             speed: 1.0,
+            send_volume: default_send_volume(),
             error: String::new(),
             draft: String::new(),
             submission: None,
@@ -82,6 +86,9 @@ pub enum VoiceRequest {
     },
     Speed {
         speed: f64,
+    },
+    SendVolume {
+        volume: u16,
     },
     SubtitleContent {
         bilingual: bool,
@@ -122,6 +129,7 @@ fn validate(state: &VoiceSnapshot) -> Result<(), String> {
         || state.version > 9_007_199_254_740_991
         || !state.speed.is_finite()
         || !(0.5..=2.0).contains(&state.speed)
+        || state.send_volume > MAX_SEND_VOLUME
         || !state.level.is_finite()
         || !(0.0..=1.0).contains(&state.level)
         || !matches!(state.mode.as_str(), "dictate" | "send")
@@ -169,6 +177,9 @@ fn validate_request(label: &str, request: &VoiceRequest) -> Result<(), String> {
             if text.trim().is_empty() || text.chars().count() > 2000 =>
         {
             return Err("请输入 1–2000 字的内容。".into())
+        }
+        VoiceRequest::SendVolume { volume } if *volume > MAX_SEND_VOLUME => {
+            return Err("发送音量应在 0–200% 之间。".into())
         }
         _ => {}
     }
@@ -319,6 +330,24 @@ mod tests {
             })
             .is_err());
         }
+    }
+    #[test]
+    fn send_volume_requires_subtitle_origin_and_a_bounded_percentage() {
+        for volume in [0, 100, 200] {
+            let request: VoiceRequest = serde_json::from_value(
+                serde_json::json!({ "action": "sendVolume", "volume": volume }),
+            )
+            .unwrap();
+            assert!(validate_request("subtitle", &request).is_ok());
+            assert!(validate_request("main", &request).is_err());
+        }
+        assert!(validate_request("subtitle", &VoiceRequest::SendVolume { volume: 201 }).is_err());
+        assert!(validate(&VoiceSnapshot {
+            version: 1,
+            send_volume: 201,
+            ..Default::default()
+        })
+        .is_err());
     }
     #[test]
     fn voice_state_rejects_invalid_progress_and_unbounded_content() {

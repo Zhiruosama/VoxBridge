@@ -192,6 +192,7 @@ pub fn run() {
             speech::toggle_speech_playback,
             speech_shortcut::configure_playback_shortcut,
             speech::set_speech_monitoring,
+            speech::set_speech_send_volume,
             platform::open_virtual_mic_installer,
             platform::virtual_mic::virtual_mic_status,
             platform::virtual_mic::open_virtual_mic_vendor,

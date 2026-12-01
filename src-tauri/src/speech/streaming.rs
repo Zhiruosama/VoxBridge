@@ -124,7 +124,7 @@ fn play_stream(
             sink.stop();
             return Err("播放设备已断开或发生错误。".into());
         }
-        let paused = session.update(&sink, &monitor, &channel, &request_id);
+        let paused = session.update(&sink, &mut monitor, &channel, &request_id);
         if session.elapsed() > Duration::from_secs(155) {
             sink.stop();
             return Err("语音播放超时。".into());

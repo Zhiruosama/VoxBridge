@@ -1,3 +1,4 @@
+import { defaultSendVolume } from './audio-routing';
 import type { OverlayVoiceState } from './types';
 export const overlayVoiceDefaults: OverlayVoiceState = {
   version: 0,
@@ -7,6 +8,7 @@ export const overlayVoiceDefaults: OverlayVoiceState = {
   enabled: false,
   targetLanguage: '英语',
   speed: 1,
+  sendVolume: defaultSendVolume,
   queue: { paused: false, items: [] },
   error: '',
   draft: '',
