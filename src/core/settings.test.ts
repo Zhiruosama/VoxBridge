@@ -39,6 +39,15 @@ describe('settings recovery', () => {
     vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem });
     return { values, setItem };
   }
+  it('round-trips more than 100 nicknames without truncation', () => {
+    storage();
+    const nicknames = Array.from({ length: 120 }, (_, index) => ({
+      name: `player-${index + 1}`,
+      recognition: index === 119,
+    }));
+    saveSettings({ ...defaults, nicknames });
+    expect(loadSettings().nicknames).toEqual(nicknames);
+  });
   it('saves nickname spellings and dispatches only selected hotwords on supported ASR models', () => {
     storage();
     saveSettings(

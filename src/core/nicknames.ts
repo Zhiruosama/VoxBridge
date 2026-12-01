@@ -3,7 +3,7 @@ export interface Nickname {
   recognition: boolean;
 }
 
-export const nicknameLimit = 40;
+export const nicknameLimit = 200;
 export const nicknameLengthLimit = 64;
 
 export function validNickname(name: string) {
