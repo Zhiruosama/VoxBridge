@@ -7,10 +7,47 @@ fn profile(url: &str) -> AsrProfile {
         base_url: url.into(),
         model_id: "qwen-audio-3.0-asr-flash-streaming".into(),
         speaker_labels: false,
+        hotwords: Vec::new(),
     }
 }
 fn sentence(id: u64, text: &str, done: bool) -> Value {
     json!({"payload":{"output":{"sentence":{"sentence_id":id,"text":text,"sentence_end":done,"begin_time":120}}}})
+}
+
+#[test]
+fn scopes_vocabulary_to_supported_models_and_validates_length() {
+    let mut config = profile("wss://example.com/asr");
+    assert!(
+        start_message(&config, "task", "英语")["payload"]["parameters"]
+            .get("vocabulary")
+            .is_none()
+    );
+    config.hotwords = vec!["murane".into(), "小林".into()];
+    for model in [
+        "qwen-audio-3.0-asr-flash-streaming",
+        "qwen-audio-3.1-asr-flash-streaming",
+    ] {
+        config.model_id = model.into();
+        let message = start_message(&config, "task", "英语");
+        assert_eq!(
+            message["payload"]["parameters"]["vocabulary"],
+            json!({"murane": 4, "小林": 4})
+        );
+        assert_eq!(
+            message["payload"]["parameters"]["language_hints"],
+            json!(["en"])
+        );
+        assert!(endpoint(&config).is_ok());
+    }
+    config.model_id = "another-model".into();
+    assert!(
+        start_message(&config, "task", "英语")["payload"]["parameters"]
+            .get("vocabulary")
+            .is_none()
+    );
+    config.model_id = "qwen-audio-3.1-asr-flash-streaming".into();
+    config.hotwords = vec!["名".repeat(16)];
+    assert!(endpoint(&config).is_err());
 }
 #[test]
 fn validates_realtime_endpoints_and_partial_revisions() {

@@ -8,7 +8,7 @@ import {
   textTranslationSubmitKey,
   type TextTranslationController,
 } from '../core/text-translation';
-import { profileFor } from '../core/settings';
+import { translationRequestProfile } from '../core/settings';
 import { usesBuiltinProfileName } from '../core/provider-presets';
 import type { Settings } from '../core/types';
 import { t } from '../i18n';
@@ -84,7 +84,7 @@ export default function TextTranslation({
   }, [state.busy, state.startedAt]);
   const [copied, setCopied] = useState('');
   const [copyError, setCopyError] = useState(false);
-  const profile = profileFor(settings, 'translation');
+  const profile = translationRequestProfile(settings);
   const options = languages.map((label) => ({ label, value: label }));
   const submit = tools.translate;
   const inputTooLong = state.error === textTranslationLimitError;

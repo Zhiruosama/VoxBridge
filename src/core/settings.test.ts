@@ -9,7 +9,15 @@ import {
   translationPromptLimit,
 } from './translation-prompt';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defaults, loadSettings, parseSettings, saveSettings, validateProfile } from './settings';
+import {
+  defaults,
+  loadSettings,
+  parseSettings,
+  recognitionRequestProfile,
+  saveSettings,
+  translationRequestProfile,
+  validateProfile,
+} from './settings';
 import { migrateLegacyOutputRouting } from './audio-routing';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -31,6 +39,58 @@ describe('settings recovery', () => {
     vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem });
     return { values, setItem };
   }
+  it('round-trips more than 100 nicknames without truncation', () => {
+    storage();
+    const nicknames = Array.from({ length: 120 }, (_, index) => ({
+      name: `player-${index + 1}`,
+      recognition: index === 119,
+    }));
+    saveSettings({ ...defaults, nicknames });
+    expect(loadSettings().nicknames).toEqual(nicknames);
+  });
+  it('saves nickname spellings and dispatches only selected hotwords on supported ASR models', () => {
+    storage();
+    saveSettings(
+      parseSettings({
+        ...defaults,
+        nicknames: [
+          { name: ' duck ' },
+          { name: ' murane ', recognition: true },
+          { name: 'DUCK', recognition: true },
+          { name: '中文'.repeat(8), recognition: true },
+          { name: 'bad\nname', recognition: true },
+        ],
+      }),
+    );
+    const settings = loadSettings();
+    expect(settings.nicknames).toEqual([
+      { name: 'duck', recognition: false },
+      { name: 'murane', recognition: true },
+      { name: '中文'.repeat(8), recognition: false },
+    ]);
+    expect(translationRequestProfile(settings).nicknames).toEqual([
+      'duck',
+      'murane',
+      '中文'.repeat(8),
+    ]);
+    expect(recognitionRequestProfile(settings).hotwords).toBeUndefined();
+    const asr = settings.profiles.find((item) => item.id === settings.active.asr)!;
+    asr.adapter = 'qwen_dashscope_asr';
+    asr.modelId = 'qwen-audio-3.0-asr-flash-streaming';
+    expect(recognitionRequestProfile(settings).hotwords).toEqual(['murane']);
+    expect(asr).not.toHaveProperty('hotwords');
+  });
+  it('defaults existing settings to standard subtitle context and persists conversation mode', () => {
+    const { values } = storage();
+    const { subtitleContextMode: _, ...legacy } = defaults;
+    values.set('voxbridge.settings.v1', JSON.stringify(legacy));
+    expect(loadSettings().subtitleContextMode).toBe('standard');
+    expect(parseSettings({ ...legacy, subtitleContextMode: 'unknown' }).subtitleContextMode).toBe(
+      'standard',
+    );
+    saveSettings({ ...loadSettings(), subtitleContextMode: 'conversation' });
+    expect(loadSettings().subtitleContextMode).toBe('conversation');
+  });
   it('retains configured profiles and routing when the main record is missing or corrupt', () => {
     const { values } = storage();
     const configured = structuredClone(defaults);
@@ -362,6 +422,7 @@ describe('provider profiles', () => {
       }).composer,
     ).toEqual({
       asrLanguage: '自动识别',
+      outgoingContext: true,
       voiceInputMode: 'dictate',
       enterAction: 'newline',
       output: 'source',
@@ -377,6 +438,7 @@ describe('provider profiles', () => {
     const input = structuredClone(defaults);
     input.composer = {
       asrLanguage: '日语',
+      outgoingContext: false,
       voiceInputMode: 'send',
       enterAction: 'translate',
       output: 'source',

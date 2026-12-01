@@ -10,7 +10,8 @@ const groups: [string, string, string[]][] = [
     ['界面语言', '主题', '关闭主窗口时', '文本翻译面板不透明度', '字幕显示方式', '字幕段落间距'],
   ],
   ['caption-colors-heading', '工作台字幕', ['字号']],
-  ['listening-language-heading', '监听字幕', ['识别语言', '字幕语言']],
+  ['nicknames-heading', '昵称表管理', ['识别热词']],
+  ['listening-language-heading', '监听字幕', ['识别语言', '字幕语言', '字幕翻译上下文']],
   [
     'composer-heading',
     '文字表达',
@@ -21,6 +22,7 @@ const groups: [string, string, string[]][] = [
       'Enter 操作',
       '语音暂停快捷键',
       '语音内容',
+      '发言翻译上下文',
       '上下文语气',
       '默认语音输出',
     ],

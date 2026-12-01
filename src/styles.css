@@ -1438,6 +1438,136 @@ nav button[aria-current='page'] {
   justify-content: flex-end;
   min-width: 0;
 }
+.nickname-dialog {
+  box-sizing: border-box;
+  inset: 0;
+  margin: auto;
+  width: min(540px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100% - 32px);
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: 0 18px 52px #0006;
+}
+.nickname-dialog::backdrop {
+  background: #0008;
+}
+.nickname-dialog-inner,
+.nickname-form,
+.nickname-field {
+  display: grid;
+  min-width: 0;
+}
+.nickname-dialog-inner {
+  gap: 12px;
+  padding: 18px 20px;
+}
+.nickname-dialog-heading,
+.nickname-dialog-footer,
+.nickname-toolbar,
+.nickname-hotword-option label,
+.nickname-pagination {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nickname-dialog-heading,
+.nickname-dialog-footer {
+  justify-content: space-between;
+}
+.nickname-dialog-heading h2 {
+  font-size: 17px;
+}
+.nickname-dialog-note,
+.nickname-dialog-footer > span,
+.nickname-empty,
+.nickname-hotword-option p,
+.nickname-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+.nickname-toolbar > button {
+  flex: none;
+  align-self: stretch;
+}
+.nickname-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nickname-list:empty {
+  display: none;
+}
+.nickname-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 32px 32px;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding-block: 3px;
+  border-block-end: 1px solid var(--border);
+}
+.nickname-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+}
+.nickname-row .icon-button:first-of-type {
+  grid-column: 3;
+}
+.nickname-row .icon-button:last-of-type {
+  grid-column: 4;
+}
+.nickname-dialog .icon-button {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+}
+.nickname-empty {
+  padding: 20px 0;
+  text-align: center;
+}
+.nickname-form {
+  gap: 16px;
+}
+.nickname-field {
+  gap: 6px;
+  font-size: 13px;
+}
+.nickname-hotword-option {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.nickname-hotword-option label {
+  flex-direction: row;
+  justify-self: start;
+  color: var(--text);
+}
+.nickname-hotword-option input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.nickname-hotword-option p {
+  padding-inline-start: 24px;
+}
+.nickname-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+.nickname-form-actions {
+  justify-content: flex-end;
+}
 .virtual-mic-help {
   display: grid;
   gap: 5px;
@@ -3458,6 +3588,17 @@ input[type='range']:focus-visible::-moz-range-thumb {
 .settings-search input[type='search']:focus {
   outline: none;
   box-shadow: none;
+}
+.settings-search.nickname-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+}
+.settings-search.nickname-search:focus-within {
+  border-color: var(--focus);
 }
 .settings-results {
   display: grid;

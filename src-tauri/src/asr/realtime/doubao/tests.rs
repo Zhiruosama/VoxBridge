@@ -111,6 +111,7 @@ async fn sends_audio_and_emits_only_new_previews_and_sentence_finals() {
         base_url: format!("ws://{address}"),
         model_id: "volc.seedasr.sauc.duration".into(),
         speaker_labels: false,
+        hotwords: Vec::new(),
     };
     let (send, audio) = mpsc::channel(8);
     let (ready, wait) = oneshot::channel();

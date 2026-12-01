@@ -1,5 +1,5 @@
 import { plannedSpeech, type SpeechPlan, type ConversationTurn } from './speech-plan';
-import { profileFor, validateProfile } from './settings';
+import { profileFor, translationRequestProfile, validateProfile } from './settings';
 import type { ComposerSettings, Settings, SpeechProgress } from './types';
 
 export type ComposerPhase =
@@ -51,6 +51,7 @@ type Dependencies = {
     source: string,
     target: string,
     id: string,
+    previousUtterances: string[],
   ) => Promise<string>;
   speak: (
     profile: Settings['profiles'][number] & { language?: string },
@@ -91,6 +92,7 @@ export class ComposerController {
       route?: ComposerSettings['route'];
       output?: ComposerSettings['output'];
       conversation?: ConversationTurn[];
+      previousUtterances?: string[];
       detection?: { language: string | null };
     },
     callbacks: {
@@ -103,13 +105,15 @@ export class ComposerController {
     if (this.operation) return 'busy';
     const settings = structuredClone(input.settings);
     const conversation = structuredClone(input.conversation ?? []);
+    const previousUtterances =
+      settings.composer.outgoingContext === false ? [] : [...(input.previousUtterances ?? [])];
     const direction = composerLanguages(settings, input.listening ?? false);
     const text = input.text.trim();
     const output = input.output ?? settings.composer.output;
     const route = input.route ?? settings.composer.route;
     const needsTranslation = input.action === 'translate' || output === 'translation';
     if (!text || [...text].length > 2000) throw new Error('请输入 1–2000 字的内容。');
-    const translationProfile = profileFor(settings, 'translation');
+    const translationProfile = translationRequestProfile(settings);
     const speechProfile = profileFor(settings, 'tts');
     if (input.action === 'speak') {
       const invalid = validateProfile(speechProfile);
@@ -170,6 +174,7 @@ export class ComposerController {
               direction.source,
               direction.target,
               operation.id,
+              previousUtterances,
             );
           if (operation.cancelled) return 'stopped';
           if (!content.trim()) throw new Error('翻译服务返回空内容，请重试。');

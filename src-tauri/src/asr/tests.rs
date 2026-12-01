@@ -9,6 +9,7 @@ fn profile(base_url: String) -> AsrProfile {
         base_url,
         model_id: "test-model".into(),
         speaker_labels: false,
+        hotwords: Vec::new(),
     }
 }
 

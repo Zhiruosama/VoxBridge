@@ -10,9 +10,15 @@ vi.mock('./diagnostics', () => ({
 }));
 
 import { diagnosticInvoke } from './diagnostics';
-import { startListening, startVoiceInput, transcribeWav, translate } from './bridge';
+import {
+  startListening,
+  startVoiceInput,
+  transcribeWav,
+  translate,
+  translateExpression,
+} from './bridge';
 
-it('passes selected languages across IPC for listening, recording and file transcription', async () => {
+it('passes listening options and selected recognition languages across IPC', async () => {
   const profile = defaults.profiles[0];
   const request = {
     source: { pid: 1, bundleId: 'test' },
@@ -21,7 +27,8 @@ it('passes selected languages across IPC for listening, recording and file trans
     translationProfile: defaults.profiles[1],
     sourceLanguage: '日语',
     targetLanguage: '简体中文',
-  };
+    subtitleContextMode: 'conversation',
+  } as const;
   await startListening(request, () => {});
   expect(diagnosticInvoke).toHaveBeenLastCalledWith(
     'start_listening',
@@ -55,6 +62,7 @@ it('uses the selected prompt for both listening subtitles and typed translation'
       translationProfile: profile,
       sourceLanguage: '英语',
       targetLanguage: '简体中文',
+      subtitleContextMode: 'standard',
     },
     () => {},
   );
@@ -75,4 +83,13 @@ it('uses the selected prompt for both listening subtitles and typed translation'
     'translate',
     expect.objectContaining({ profile, textTool: true }),
   );
+  await translateExpression(profile, '好了', '简体中文', '英语', 'expression', ['我调完了。']);
+  expect(diagnosticInvoke).toHaveBeenLastCalledWith('translate', {
+    profile,
+    text: '好了',
+    source: '简体中文',
+    target: '英语',
+    requestId: 'expression',
+    expressionContext: ['我调完了。'],
+  });
 });
