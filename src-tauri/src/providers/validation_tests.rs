@@ -808,13 +808,7 @@ async fn live_subtitle_context_window_comparison() {
         None => include_str!("fixtures/subtitle-context.json").to_owned(),
     };
     let fixtures: Vec<Fixture> = serde_json::from_str(&input).expect("valid subtitle fixtures");
-    let credential_file =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../密钥-不可提交/deepseek.txt");
-    let credential = std::fs::read_to_string(credential_file).expect("workspace test credential");
-    let key: String = credential[credential.find("sk-").expect("test key marker")..]
-        .chars()
-        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-        .collect();
+    let key = subtitle_context_test_key();
     let url = endpoint("https://api.deepseek.com").unwrap();
     let prefix = std::env::var("VOXBRIDGE_CONTEXT_CASE_PREFIX").unwrap_or_default();
     let requests = fixtures
@@ -864,4 +858,84 @@ async fn live_subtitle_context_window_comparison() {
         .buffer_unordered(4)
         .collect::<Vec<_>>()
         .await;
+}
+
+fn subtitle_context_test_key() -> String {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../密钥-不可提交/deepseek.txt");
+    let credential = std::fs::read_to_string(path).expect("workspace test credential");
+    credential[credential.find("sk-").expect("test key marker")..]
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "manual: compares production subtitle context modes twice via DeepSeek Flash"]
+async fn live_subtitle_conversation_mode_comparison() {
+    use futures_util::{stream, StreamExt};
+
+    #[derive(Deserialize)]
+    struct Fixture {
+        id: String,
+        previous: Vec<(u64, String)>,
+        current: (u64, String),
+    }
+
+    let fixtures: Vec<Fixture> =
+        serde_json::from_str(include_str!("fixtures/subtitle-conversation.json")).unwrap();
+    let key = subtitle_context_test_key();
+    let url = endpoint("https://api.deepseek.com").unwrap();
+    stream::iter((0..2).flat_map(|round| {
+        fixtures.iter().enumerate().map(move |(index, fixture)| (round, index, fixture))
+    }))
+    .for_each_concurrent(4, |(round, index, fixture)| {
+        let key = &key;
+        let url = &url;
+        async move {
+            let mut modes = [
+                ("standard", SubtitleContextMode::Standard),
+                ("conversation", SubtitleContextMode::Conversation),
+            ];
+            if (round + index) % 2 == 1 {
+                modes.reverse();
+            }
+            for (label, mode) in modes {
+                let mut history = ContextWindow::new(mode);
+                for (id, (start_seconds, caption)) in fixture.previous.iter().enumerate() {
+                    history.record(id as u64, start_seconds * 1000, caption);
+                }
+                let (start_seconds, current) = &fixture.current;
+                let context = history
+                    .before(fixture.previous.len() as u64, start_seconds * 1000)
+                    .resolve();
+                let started = std::time::Instant::now();
+                let result = request_translation_with_context(
+                    url.clone(),
+                    key.clone(),
+                    "deepseek-flash",
+                    current,
+                    "英语",
+                    "简体中文",
+                    Some(Thinking::Disabled),
+                    &context,
+                    None,
+                )
+                .await;
+                println!(
+                    "SUBTITLE_MODE_COMPARISON:{}",
+                    serde_json::json!({
+                        "id": fixture.id,
+                        "round": round + 1,
+                        "mode": label,
+                        "previousCount": context.sources().len(),
+                        "previousChars": context.sources().iter().map(|s| s.chars().count()).sum::<usize>(),
+                        "elapsedMs": started.elapsed().as_millis(),
+                        "result": result,
+                    })
+                );
+            }
+        }
+    })
+    .await;
 }
