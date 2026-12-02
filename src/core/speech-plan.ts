@@ -33,14 +33,16 @@ export class SpeechConversation {
     return selected;
   }
 
-  outgoingSnapshot(now = Date.now()): string[] {
-    const selected: string[] = [];
+  outgoingSnapshot(includeRemote: boolean, now = Date.now()): ConversationTurn[] {
+    const selected: ConversationTurn[] = [];
+    const count = { self: 0, remote: 0 };
     let characters = 0;
-    for (const turn of this.turns.slice().reverse()) {
-      if (turn.role !== 'self' || now - turn.at > 60_000) continue;
-      const length = Array.from(turn.text).length;
-      if (selected.length === 3 || characters + length > 1200) break;
-      selected.unshift(turn.text);
+    for (const { role, text, at } of this.turns.slice().reverse()) {
+      if (now - at > 60_000 || (!includeRemote && role === 'remote') || count[role] === 3) continue;
+      const length = Array.from(text).length;
+      if (characters + length > 1200) continue;
+      selected.unshift({ role, text });
+      count[role]++;
       characters += length;
     }
     return selected;

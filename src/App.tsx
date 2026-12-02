@@ -880,7 +880,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     const source = sourceOverride ?? text;
     const submittedSettings = structuredClone(settings);
     const contextSnapshot = conversation.current.snapshot();
-    const previousUtterances = conversation.current.outgoingSnapshot();
+    const translationContext = conversation.current.outgoingSnapshot(Boolean(listeningRef.current));
     const sourceRevision = draftRevisionRef.current;
     let clearedRevision: number | null = null;
     let speechStarted = false;
@@ -907,7 +907,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
           text: source,
           settings: submittedSettings,
           conversation: contextSnapshot,
-          previousUtterances,
+          translationContext,
           detection,
           action,
           route,
