@@ -422,20 +422,24 @@ describe('duplex expression', () => {
     });
     expect(dependencies.speak).toHaveBeenCalledOnce();
   });
-  it('passes recent outgoing speech and honors the context setting', async () => {
+  it('passes both sides of the dialogue and honors the context setting', async () => {
     const { controller, input, callbacks, dependencies } = fixture();
-    const previousUtterances = ['我加了个声音滑块。'];
-    await controller.run({ ...input, previousUtterances }, callbacks);
+    const translationContext = [
+      { role: 'remote', text: 'Aster or Rowan?' },
+      { role: 'self', text: '我看过两个版本。' },
+    ] as const;
+    const turns = [...translationContext];
+    await controller.run({ ...input, translationContext: turns }, callbacks);
     expect(dependencies.translate).toHaveBeenLastCalledWith(
       input.settings.profiles[1],
       '你好',
       '简体中文',
       '英语',
       'request',
-      previousUtterances,
+      turns,
     );
     input.settings.composer.outgoingContext = false;
-    await controller.run({ ...input, action: 'translate', previousUtterances }, callbacks);
+    await controller.run({ ...input, action: 'translate', translationContext: turns }, callbacks);
     expect(dependencies.translate).toHaveBeenLastCalledWith(
       input.settings.profiles[1],
       '你好',

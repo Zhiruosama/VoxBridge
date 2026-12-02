@@ -57,7 +57,7 @@ export async function translate(
   source: string,
   target: string,
   requestId: string,
-  mode?: 'text-tool' | { expressionContext: string[] },
+  mode?: 'text-tool' | { expressionContext: import('./core/speech-plan').ConversationTurn[] },
 ): Promise<string> {
   if (!desktop) throw new Error('真实翻译需要桌面版，密钥和请求由本机后端处理。');
   return invoke('translate', {
@@ -76,10 +76,10 @@ export function translateExpression(
   source: string,
   target: string,
   requestId: string,
-  previousUtterances: string[],
+  context: import('./core/speech-plan').ConversationTurn[],
 ): Promise<string> {
   return translate(profile, text, source, target, requestId, {
-    expressionContext: previousUtterances,
+    expressionContext: context,
   });
 }
 export async function translateSpeech(

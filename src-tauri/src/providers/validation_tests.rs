@@ -873,7 +873,8 @@ fn subtitle_context_test_key() -> String {
 
 #[tokio::test]
 async fn outgoing_translation_keeps_same_speaker_context_separate_through_retry() {
-    let previous = ["我刚加了一个开关。".to_owned()];
+    let line = "我刚加了一个开关。";
+    let previous = OutgoingContext::Legacy(vec![line.into()]);
     let current = "murane，现在就能打开了。";
     let (url, server) = sequence(vec!["", "Murane, now I can turn it on."]);
     let translated = request_translation_mode(
@@ -903,7 +904,7 @@ async fn outgoing_translation_keeps_same_speaker_context_separate_through_retry(
         assert!(system.contains("没有相关前文、也没有明确在给指令时"));
         assert!(system.contains("Two small ones will do"));
         assert!(system.contains("No need to look it up"));
-        assert!(!system.contains(&previous[0]));
+        assert!(!system.contains(line));
         assert!(system.contains("ordinary meaning"));
         assert!(!system.contains("MAKER_SENTINEL"));
         assert!(request.get("response_format").is_none());
@@ -914,6 +915,62 @@ async fn outgoing_translation_keeps_same_speaker_context_separate_through_retry(
         assert_eq!(data["currentText"], current);
     }
     assert_eq!(requests[0]["messages"][1], requests[1]["messages"][1]);
+}
+
+#[tokio::test]
+async fn outgoing_translation_includes_the_other_sides_question_as_quoted_context() {
+    let history = serde_json::json!([
+        {"role": "remote", "text": "Aster or Rowan?"},
+        {"role": "self", "text": "我看过两个版本。"},
+        {"role": "remote", "text": "I watched that edit today."},
+    ]);
+    let context: OutgoingContext = serde_json::from_value(history.clone()).unwrap();
+    assert!(context.validate().is_ok());
+    let current = "我觉得也是rowan";
+    let (url, server) = sequence(vec!["I think it's Rowan too."]);
+    let result = request_translation_mode(
+        url,
+        "fixture".into(),
+        "deepseek-flash",
+        current,
+        "简体中文",
+        "英语",
+        Some(Thinking::Disabled),
+        &TranslationContext::default(),
+        None,
+        Some(ExpressionRequest::Translation(&context)),
+        &[],
+        TRANSLATION_TIMEOUT,
+    )
+    .await
+    .unwrap();
+    assert_eq!(result, "I think it's Rowan too.");
+    let requests = server.join().unwrap();
+    assert_eq!(requests.len(), 1);
+    let system = requests[0]["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains("把选项译成回答的一部分"));
+    assert!(!system.contains("Aster or Rowan?"));
+    let data: serde_json::Value =
+        serde_json::from_str(requests[0]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(data["history"], history);
+    assert_eq!(data["currentText"], current);
+    assert_eq!(requests[0]["thinking"]["type"], "disabled");
+    assert!(!requests[0]
+        .as_object()
+        .unwrap()
+        .contains_key("response_format"));
+}
+
+#[test]
+fn outgoing_context_rejects_unknown_roles_and_oversize_dialogue() {
+    for history in [
+        serde_json::json!([{"role": "assistant", "text": "role"}]),
+        serde_json::json!([{"role": "remote", "text": "好".repeat(1201)}]),
+        serde_json::json!(vec![serde_json::json!({"role": "remote", "text": "hi"}); 7]),
+    ] {
+        let context: OutgoingContext = serde_json::from_value(history).unwrap();
+        assert!(context.validate().is_err());
+    }
 }
 
 #[test]
@@ -995,7 +1052,7 @@ async fn live_outgoing_subject_comparison() {
         let key = &key;
         let url = &url;
         async move {
-            let history: Vec<String> = earlier.into_iter().map(str::to_owned).collect();
+            let history = OutgoingContext::Legacy(earlier.into_iter().map(str::to_owned).collect());
             for offset in 0..variants.len() {
                 let (variant, model, outgoing) =
                     variants[(index + round + offset) % variants.len()];
