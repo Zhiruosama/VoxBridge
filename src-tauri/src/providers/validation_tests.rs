@@ -899,7 +899,10 @@ async fn outgoing_translation_keeps_same_speaker_context_separate_through_retry(
         let messages = &request["messages"];
         let system = messages[0]["content"].as_str().unwrap();
         assert!(system.contains("保留原文明说的人称"));
-        assert!(system.contains("不要用泛指的 you"));
+        assert!(system.contains("承接自己在同一话题的习惯时，用 I 或 we"));
+        assert!(system.contains("没有相关前文、也没有明确在给指令时"));
+        assert!(system.contains("Two small ones will do"));
+        assert!(system.contains("No need to look it up"));
         assert!(!system.contains(&previous[0]));
         assert!(system.contains("ordinary meaning"));
         assert!(!system.contains("MAKER_SENTINEL"));
