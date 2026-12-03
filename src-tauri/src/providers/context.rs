@@ -5,10 +5,10 @@ use std::{
 };
 
 pub(crate) const SUBTITLE_CONTEXT_CAPTIONS: usize = 6;
-const CONVERSATION_CAPTIONS: usize = 18;
+pub(super) const CONVERSATION_CAPTIONS: usize = 18;
 const CONVERSATION_WINDOW_MS: u64 = 45_000;
 const CONVERSATION_TARGET_CHARACTERS: usize = 360;
-const CHARACTERS: usize = 1200;
+pub(super) const CHARACTERS: usize = 1200;
 // The realtime chunker can revise its latest eight published captions at once.
 const CORRECTION_LOOKBACK: usize = 8;
 

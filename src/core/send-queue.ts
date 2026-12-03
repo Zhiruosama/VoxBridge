@@ -134,7 +134,7 @@ export class SendQueue {
           ...input,
           settings,
           conversation: structuredClone(input.conversation ?? []),
-          previousUtterances: [...(input.previousUtterances ?? [])],
+          translationContext: structuredClone(input.translationContext ?? []),
         },
         callbacks,
         status: 'queued',

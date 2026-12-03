@@ -8,11 +8,19 @@ pub struct ConversationTurn {
 }
 
 pub(super) fn validate_context(turns: &[ConversationTurn]) -> Result<(), String> {
-    if turns.len() > 12
+    validate_context_with_limits(turns, 12, 4000)
+}
+
+pub(super) fn validate_context_with_limits(
+    turns: &[ConversationTurn],
+    max_turns: usize,
+    max_characters: usize,
+) -> Result<(), String> {
+    if turns.len() > max_turns
         || turns
             .iter()
             .any(|t| !matches!(t.role.as_str(), "self" | "remote") || t.text.chars().count() > 1200)
-        || turns.iter().map(|t| t.text.chars().count()).sum::<usize>() > 4000
+        || turns.iter().map(|t| t.text.chars().count()).sum::<usize>() > max_characters
     {
         return Err("对话上下文超出限制。".into());
     }
