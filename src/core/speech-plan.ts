@@ -1,4 +1,4 @@
-import type { ProviderProfile } from './types';
+import type { ProviderProfile, SubtitleContextMode } from './types';
 import { speechOptions, supportsEmotion } from './speech-options';
 
 export type ConversationTurn = { role: 'self' | 'remote'; text: string };
@@ -33,7 +33,8 @@ export class SpeechConversation {
     return selected;
   }
 
-  outgoingSnapshot(includeRemote: boolean, now = Date.now()): ConversationTurn[] {
+  outgoingSnapshot(mode: SubtitleContextMode | null, now = Date.now()): ConversationTurn[] {
+    const includeRemote = mode === 'conversation';
     const selected: ConversationTurn[] = [];
     const count = { self: 0, remote: 0 };
     let characters = 0;

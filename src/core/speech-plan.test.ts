@@ -60,24 +60,25 @@ describe('contextual speech', () => {
       ).speechOptions?.emotion,
     ).toBe('auto');
   });
-  it('keeps both sides of the active dialogue without dropping recent outgoing speech', () => {
+  it('includes incoming captions only during casual listening and keeps recent outgoing speech', () => {
     const history = new SpeechConversation();
     for (let i = 0; i < 5; i++) history.remember(`self-${i}`, 'self', `发言 ${i}`, 1000 + i);
     for (let i = 0; i < 20; i++)
       history.remember(`remote-${i}`, 'remote', `caption ${i}`, 2000 + i);
     history.remember('remote-17', 'remote', 'Aster or Rowan?', 2050);
     const selfTurns = [2, 3, 4].map((i) => ({ role: 'self', text: `发言 ${i}` }));
-    expect(history.outgoingSnapshot(true, 3000)).toEqual([
+    expect(history.outgoingSnapshot('conversation', 3000)).toEqual([
       ...selfTurns,
       { role: 'remote', text: 'caption 18' },
       { role: 'remote', text: 'caption 19' },
       { role: 'remote', text: 'Aster or Rowan?' },
     ]);
-    expect(history.outgoingSnapshot(false, 3000)).toEqual(selfTurns);
-    expect(history.outgoingSnapshot(true, 63_000)).toEqual([]);
+    expect(history.outgoingSnapshot('standard', 3000)).toEqual(selfTurns);
+    expect(history.outgoingSnapshot(null, 3000)).toEqual(selfTurns);
+    expect(history.outgoingSnapshot('conversation', 63_000)).toEqual([]);
     history.remember('large', 'self', '字'.repeat(1200), 64_000);
     history.remember('question', 'remote', 'Aster or Rowan?', 64_001);
-    expect(history.outgoingSnapshot(true, 64_002)).toEqual([
+    expect(history.outgoingSnapshot('conversation', 64_002)).toEqual([
       { role: 'remote', text: 'Aster or Rowan?' },
     ]);
   });

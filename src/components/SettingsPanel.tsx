@@ -499,7 +499,12 @@ export default function SettingsPanel({
                   }
                 />
               </SettingRow>
-              <SettingRow title={t('字幕翻译上下文')}>
+              <SettingRow
+                title={t('字幕翻译上下文')}
+                description={t(
+                  '闲聊模式可让发言翻译参考对方的字幕。切换模式后，下次开始监听时生效。',
+                )}
+              >
                 <Select
                   label={t('字幕翻译上下文')}
                   value={draft.subtitleContextMode}
@@ -640,7 +645,7 @@ export default function SettingsPanel({
               <SettingRow
                 title={t('发言翻译上下文')}
                 description={t(
-                  '普通发言翻译可参考最近一分钟内自己已开始发送的原文和当前监听中已确认的对方字幕，各最多三条。前文随翻译请求发送，帮助理解简短回复。',
+                  '普通发言翻译可参考最近一分钟内自己已开始发送的最多三条原文。闲聊监听时，还会随请求发送最多三条已确认的对方字幕原文。',
                 )}
               >
                 <Select
