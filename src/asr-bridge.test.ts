@@ -83,13 +83,19 @@ it('uses the selected prompt for both listening subtitles and typed translation'
     'translate',
     expect.objectContaining({ profile, textTool: true }),
   );
-  await translateExpression(profile, '好了', '简体中文', '英语', 'expression', ['我调完了。']);
+  await translateExpression(profile, '好了', '简体中文', '英语', 'expression', [
+    { role: 'remote', text: 'Is it ready?' },
+    { role: 'self', text: '我调完了。' },
+  ]);
   expect(diagnosticInvoke).toHaveBeenLastCalledWith('translate', {
     profile,
     text: '好了',
     source: '简体中文',
     target: '英语',
     requestId: 'expression',
-    expressionContext: ['我调完了。'],
+    expressionContext: [
+      { role: 'remote', text: 'Is it ready?' },
+      { role: 'self', text: '我调完了。' },
+    ],
   });
 });
