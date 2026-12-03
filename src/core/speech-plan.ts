@@ -1,6 +1,14 @@
 import type { ProviderProfile, SubtitleContextMode } from './types';
 import { speechOptions, supportsEmotion } from './speech-options';
 
+const outgoingHistoryWindowMs = 60_000;
+const standardOutgoingTurns = 3;
+const casualHistoryWindowMs = 45_000;
+const casualMinTurns = 6;
+const casualMaxTurns = 18;
+const casualTargetCharacters = 360;
+const outgoingMaxCharacters = 1200;
+
 export type ConversationTurn = { role: 'self' | 'remote'; text: string };
 export type SpeechPlan = {
   translation: string;
@@ -14,13 +22,21 @@ export class SpeechConversation {
     this.turns = [];
   }
   remember(id: string, role: ConversationTurn['role'], text: string, now = Date.now()) {
-    this.turns = this.turns.filter((turn) => turn.id !== id && now - turn.at <= 60_000);
-    if (text.trim())
-      this.turns.push({ id, role, text: Array.from(text.trim()).slice(-1200).join(''), at: now });
-    // Keep recent outgoing speech even when many incoming captions arrive.
+    this.turns = this.turns.filter((turn) => now - turn.at <= outgoingHistoryWindowMs);
+    const source = Array.from(text.trim()).slice(-outgoingMaxCharacters).join('');
+    const previous = this.turns.findIndex((turn) => turn.id === id);
+    if (previous >= 0) {
+      if (source) this.turns[previous] = { ...this.turns[previous], text: source };
+      else this.turns.splice(previous, 1);
+      return;
+    }
+    if (!source) return;
+    this.turns.push({ id, role, text: source, at: now });
+    // Keep each side's recent turns when one side produces most of the captions.
     const sameRole = this.turns.filter((turn) => turn.role === role);
-    if (sameRole.length > 12) this.turns.splice(this.turns.indexOf(sameRole[0]), 1);
+    if (sameRole.length > casualMaxTurns) this.turns.splice(this.turns.indexOf(sameRole[0]), 1);
   }
+
   snapshot(now = Date.now()): ConversationTurn[] {
     const selected: ConversationTurn[] = [];
     let characters = 0;
@@ -34,16 +50,30 @@ export class SpeechConversation {
   }
 
   outgoingSnapshot(mode: SubtitleContextMode | null, now = Date.now()): ConversationTurn[] {
-    const includeRemote = mode === 'conversation';
+    const casual = mode === 'conversation';
+    const ageLimit = casual ? casualHistoryWindowMs : outgoingHistoryWindowMs;
+    const turnLimit = casual ? casualMaxTurns : standardOutgoingTurns;
+    const recent = this.turns
+      .filter((turn) => now - turn.at <= ageLimit && (casual || turn.role === 'self'))
+      .reverse();
+    const bothSides =
+      recent.some((turn) => turn.role === 'self') && recent.some((turn) => turn.role === 'remote');
     const selected: ConversationTurn[] = [];
-    const count = { self: 0, remote: 0 };
+    const includedRoles = new Set<ConversationTurn['role']>();
     let characters = 0;
-    for (const { role, text, at } of this.turns.slice().reverse()) {
-      if (now - at > 60_000 || (!includeRemote && role === 'remote') || count[role] === 3) continue;
+    for (const { role, text } of recent) {
+      if (selected.length === turnLimit) break;
+
+      const enoughContext =
+        selected.length >= casualMinTurns && characters >= casualTargetCharacters;
+      const lastSlotForOtherSide =
+        bothSides && includedRoles.size === 1 && selected.length === turnLimit - 1;
+      if (casual && includedRoles.has(role) && (enoughContext || lastSlotForOtherSide)) continue;
+
       const length = Array.from(text).length;
-      if (characters + length > 1200) continue;
+      if (characters + length > outgoingMaxCharacters) continue;
       selected.unshift({ role, text });
-      count[role]++;
+      includedRoles.add(role);
       characters += length;
     }
     return selected;

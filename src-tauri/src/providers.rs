@@ -443,7 +443,8 @@ const ENGLISH_EXPRESSION_RULE: &str = concat!(
     "\n省略主语时，先看当前句在说谁的做法。“找不到……就……”承接自己在同一话题的习惯时，用 I 或 we；承接别人的习惯时，用那个人称；明确在建议听者怎么做时，才用 you 或祈使句。没有相关前文、也没有明确在给指令时，把备选方案译成事情本身可行，别猜谁来做。",
     "\n对照一：“我一般先看本地新闻，国外网站也会用”后接“找不到的报道就去国外网站找” → If I can't find an article, I look on an international site. “你先看看本地新闻”后接同一句 → If you can't find the article, try an international site.",
     "\n对照二：“我们一般先连镜像站”后接“连不上就换主站” → If we can't connect, we switch to the main site. “阿宁平时先查站内索引”后接“查不到就去问管理员” → If Ning can't find it, they ask an administrator. 无前文，“没大号就用两个小的” → Two small ones will do if there's no large one.",
-    "\n回答对方给出的选项时，把选项译成回答的一部分。除非原文明确是在叫那个人，否则不要把名字译成称呼。对方前文“Nova or Casey?”，当前“我觉得也是casey” → I think it's Casey too.",
+    "\n几句短附和或插话不一定换了话题。当前短回复可以承接前面相关的问题，跳过无关发言。有话题变化时优先看当前话题，不把不同人的话合成一句。",
+    "\n回答对方给出的选项时，把选项译成回答的一部分。除非原文明确是在叫那个人，否则不要把名字译成称呼。名字明显对应前文的选项，只有大小写或轻微拼写差异时，沿用该选项的拼写。若昵称表有匹配，以昵称表为准。对方前文“Nova or Casey?”，当前“我觉得也是caseyy” → I think it's Casey too.",
     "\n用日常英语表达语气和用途。“我就随口问问，不用特意查” → I was just curious. No need to look it up. “方便的话可以给我回个电话吗？” → Could you call me back when you get a chance? 保留真正的请求、指令、否定、引语、疑问和半句。不添加前文的动作或原文没有的信息。",
 );
 
@@ -459,7 +460,11 @@ pub enum OutgoingContext {
 impl OutgoingContext {
     fn validate(&self) -> Result<(), String> {
         match self {
-            Self::Turns(turns) => prosody::validate_context_with_limits(turns, 6, 1200),
+            Self::Turns(turns) => prosody::validate_context_with_limits(
+                turns,
+                context::CONVERSATION_CAPTIONS,
+                context::CHARACTERS,
+            ),
             Self::Legacy(lines)
                 if lines.len() > 3
                     || lines

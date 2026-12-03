@@ -60,22 +60,52 @@ describe('contextual speech', () => {
       ).speechOptions?.emotion,
     ).toBe('auto');
   });
-  it('includes incoming captions only during casual listening and keeps recent outgoing speech', () => {
+  it('reaches past brief replies in casual mode while standard mode keeps the latest three self turns', () => {
     const history = new SpeechConversation();
-    for (let i = 0; i < 5; i++) history.remember(`self-${i}`, 'self', `发言 ${i}`, 1000 + i);
-    for (let i = 0; i < 20; i++)
-      history.remember(`remote-${i}`, 'remote', `caption ${i}`, 2000 + i);
-    history.remember('remote-17', 'remote', 'Aster or Rowan?', 2050);
-    const selfTurns = [2, 3, 4].map((i) => ({ role: 'self', text: `发言 ${i}` }));
-    expect(history.outgoingSnapshot('conversation', 3000)).toEqual([
-      ...selfTurns,
-      { role: 'remote', text: 'caption 18' },
-      { role: 'remote', text: 'caption 19' },
+    history.remember('old-topic', 'remote', 'Old topic', 0);
+    for (let i = 0; i < 5; i++) history.remember(`self-${i}`, 'self', `发言 ${i}`, 3100 + i);
+    history.remember('choice', 'remote', 'Aster or Rowen?', 5000);
+    const fragments = ['Yeah.', 'Right.', 'Maybe.', 'Wait.', 'Oh.', 'Mm-hm.', 'Okay.'];
+    fragments.forEach((text, i) => history.remember(`fragment-${i}`, 'remote', text, 6000 + i));
+    history.remember('choice', 'remote', 'Aster or Rowan?', 9000);
+
+    expect(history.outgoingSnapshot('conversation', 46_000)).toEqual([
+      ...[0, 1, 2, 3, 4].map((i) => ({ role: 'self', text: `发言 ${i}` })),
       { role: 'remote', text: 'Aster or Rowan?' },
+      ...fragments.map((text) => ({ role: 'remote', text })),
     ]);
-    expect(history.outgoingSnapshot('standard', 3000)).toEqual(selfTurns);
-    expect(history.outgoingSnapshot(null, 3000)).toEqual(selfTurns);
-    expect(history.outgoingSnapshot('conversation', 63_000)).toEqual([]);
+    const standardTurns = [2, 3, 4].map((i) => ({ role: 'self', text: `发言 ${i}` }));
+    expect(history.outgoingSnapshot('standard', 46_000)).toEqual(standardTurns);
+    expect(history.outgoingSnapshot(null, 46_000)).toEqual(standardTurns);
+    expect(history.outgoingSnapshot('conversation', 50_001)).not.toContainEqual({
+      role: 'remote',
+      text: 'Aster or Rowan?',
+    });
+  });
+
+  it('bounds the expanded window and keeps a recent self turn through a burst of remote captions', () => {
+    const history = new SpeechConversation();
+    history.remember('self', 'self', '我看过两个版本。', 1000);
+    for (let i = 0; i < 20; i++) history.remember(`remote-${i}`, 'remote', `Okay ${i}.`, 2000 + i);
+    const turns = history.outgoingSnapshot('conversation', 3000);
+    expect(turns).toHaveLength(18);
+    expect(turns[0]).toEqual({ role: 'self', text: '我看过两个版本。' });
+    expect(turns[1]).toEqual({ role: 'remote', text: 'Okay 3.' });
+    expect(turns.at(-1)).toEqual({ role: 'remote', text: 'Okay 19.' });
+  });
+
+  it('stops expanding when the latest captions have enough text and enforces the character budget', () => {
+    const history = new SpeechConversation();
+    history.remember('self', 'self', '自己说的话', 1000);
+    for (let i = 0; i < 9; i++) {
+      history.remember(`remote-${i}`, 'remote', `句 ${i}`.padEnd(100, '字'), 2000 + i);
+    }
+    const longTurns = history.outgoingSnapshot('conversation', 3000);
+    expect(longTurns).toHaveLength(7);
+    expect(longTurns[0]).toEqual({ role: 'self', text: '自己说的话' });
+    expect(longTurns[1].text).toMatch(/^句 3/);
+
+    history.clear();
     history.remember('large', 'self', '字'.repeat(1200), 64_000);
     history.remember('question', 'remote', 'Aster or Rowan?', 64_001);
     expect(history.outgoingSnapshot('conversation', 64_002)).toEqual([
