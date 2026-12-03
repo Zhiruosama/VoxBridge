@@ -919,11 +919,18 @@ async fn outgoing_translation_keeps_same_speaker_context_separate_through_retry(
 
 #[tokio::test]
 async fn outgoing_translation_includes_the_other_sides_question_as_quoted_context() {
-    let history = serde_json::json!([
-        {"role": "remote", "text": "Aster or Rowan?"},
-        {"role": "self", "text": "我看过两个版本。"},
-        {"role": "remote", "text": "I watched that edit today."},
-    ]);
+    let mut turns = vec![
+        serde_json::json!({"role": "remote", "text": "Aster or Rowan?"}),
+        serde_json::json!({"role": "self", "text": "我看过两个版本。"}),
+        serde_json::json!({"role": "remote", "text": "I watched that edit today."}),
+    ];
+    turns.extend(
+        [
+            "Yeah.", "Right.", "Maybe.", "Wait.", "Oh.", "Mm-hm.", "Okay.",
+        ]
+        .map(|text| serde_json::json!({"role": "remote", "text": text})),
+    );
+    let history = serde_json::json!(turns);
     let context: OutgoingContext = serde_json::from_value(history.clone()).unwrap();
     assert!(context.validate().is_ok());
     let current = "我觉得也是rowan";
@@ -966,7 +973,14 @@ fn outgoing_context_rejects_unknown_roles_and_oversize_dialogue() {
     for history in [
         serde_json::json!([{"role": "assistant", "text": "role"}]),
         serde_json::json!([{"role": "remote", "text": "好".repeat(1201)}]),
-        serde_json::json!(vec![serde_json::json!({"role": "remote", "text": "hi"}); 7]),
+        serde_json::json!([
+            {"role": "self", "text": "甲".repeat(601)},
+            {"role": "remote", "text": "乙".repeat(601)},
+        ]),
+        serde_json::json!(vec![
+            serde_json::json!({"role": "remote", "text": "hi"});
+            19
+        ]),
     ] {
         let context: OutgoingContext = serde_json::from_value(history).unwrap();
         assert!(context.validate().is_err());
