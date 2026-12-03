@@ -248,6 +248,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     null,
   );
   const listeningRef = useRef<string | null>(null);
+  const activeSubtitleContextMode = useRef<Settings['subtitleContextMode']>('standard');
   const listenStoppingRef = useRef(false);
   const listenEpochRef = useRef(new ListeningEpoch());
   const listening = listenPhase !== 'idle';
@@ -752,6 +753,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
 
   async function beginListening() {
     if (listeningRef.current) return;
+    const subtitleContextMode = settings.subtitleContextMode;
     const source = captureSources.find((item) => captureSourceKey(item) === captureSourceId);
     const asrProfile = recognitionRequestProfile(settings);
     const invalid = validateProfile(asrProfile) || validateProfile(translationProfile);
@@ -762,6 +764,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     }
     const id = crypto.randomUUID();
     listeningRef.current = id;
+    activeSubtitleContextMode.current = subtitleContextMode;
     listenStoppingRef.current = false;
     listenEpochRef.current = new ListeningEpoch();
     captureSignalRef.current = new CaptureSignalMonitor();
@@ -783,7 +786,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
           translationProfile: translationRequestProfile(settings),
           sourceLanguage: settings.listening.sourceLanguage,
           targetLanguage: settings.listening.targetLanguage,
-          subtitleContextMode: settings.subtitleContextMode,
+          subtitleContextMode,
         },
         receiveListening,
       );
@@ -880,7 +883,9 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     const source = sourceOverride ?? text;
     const submittedSettings = structuredClone(settings);
     const contextSnapshot = conversation.current.snapshot();
-    const translationContext = conversation.current.outgoingSnapshot(Boolean(listeningRef.current));
+    const translationContext = conversation.current.outgoingSnapshot(
+      listeningRef.current ? activeSubtitleContextMode.current : null,
+    );
     const sourceRevision = draftRevisionRef.current;
     let clearedRevision: number | null = null;
     let speechStarted = false;
