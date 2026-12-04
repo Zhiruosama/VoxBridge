@@ -157,6 +157,7 @@ pub fn run() {
             text_overlay::show_text_overlay,
             text_overlay::hide_text_overlay,
             text_overlay::text_overlay_action,
+            selection_translation::read_clipboard_for_translation,
             selection_translation::configure_selection_translation,
             selection_translation::selection_translation_access,
             overlay::publish_overlay,
