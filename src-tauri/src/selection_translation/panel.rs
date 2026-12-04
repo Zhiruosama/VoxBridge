@@ -34,7 +34,9 @@ pub(super) struct Anchor {
 
 pub(super) enum Content<'a> {
     Offer,
+    Acquiring,
     Loading,
+    SelectionFailed,
     Failed,
     Result(&'a str),
 }
@@ -122,7 +124,11 @@ impl Panel {
 
         let labels = &configuration.labels;
         let (message, action) = match content {
-            Content::Loading => (labels.translating.as_str(), None),
+            Content::Loading | Content::Acquiring => (labels.translating.as_str(), None),
+            Content::SelectionFailed => (
+                labels.selection_failed.as_str(),
+                Some((&labels.retry, sel!(translate:))),
+            ),
             Content::Failed => (
                 labels.failed.as_str(),
                 Some((&labels.retry, sel!(translate:))),
@@ -142,6 +148,7 @@ impl Panel {
         let menu_font = NSFont::systemFontOfSize(13.0);
         popup.setFont(Some(&menu_font));
         popup.setAutoenablesItems(false);
+        popup.setEnabled(!matches!(content, Content::Acquiring));
         popup.setAccessibilityLabel(Some(&NSString::from_str(&labels.target_language)));
         for language in &configuration.languages {
             popup.addItemWithTitle(&NSString::from_str(&language.label));

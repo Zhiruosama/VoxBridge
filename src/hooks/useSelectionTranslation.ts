@@ -30,6 +30,7 @@ export function useSelectionTranslation(settings: Settings, target: string) {
         translate: label('翻译'),
         translating: label('正在翻译…'),
         failed: label('翻译失败，请检查翻译服务后重试。'),
+        selectionFailed: label('无法确认所选文字。请重新选择，或手动复制后翻译。'),
         retry: label('重试'),
         copy: label('复制'),
         targetLanguage: label('目标语言'),

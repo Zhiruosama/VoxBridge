@@ -9,7 +9,7 @@ export class ClipboardWatcher {
   private oversized = false;
   constructor(
     private dependencies: {
-      read: () => Promise<string>;
+      read: () => Promise<string | null>;
       onText: (text: string) => void;
       onStatus: (message: string) => void;
     },
@@ -37,9 +37,14 @@ export class ClipboardWatcher {
     this.oversized = false;
   }
   private async poll(generation: number, baseline = false) {
+    let deferBaseline = false;
     try {
       const text = await this.dependencies.read();
       if (generation !== this.generation) return;
+      if (text === null) {
+        deferBaseline = baseline;
+        return;
+      }
       if (!this.oversized) this.dependencies.onStatus('');
       const key = this.key(text);
       const changed = key !== this.last;
@@ -61,7 +66,7 @@ export class ClipboardWatcher {
       if (generation === this.generation) this.dependencies.onStatus('等待可读取的剪贴板文字…');
     } finally {
       if (generation === this.generation)
-        this.timer = setTimeout(() => void this.poll(generation), 500);
+        this.timer = setTimeout(() => void this.poll(generation, deferBaseline), 500);
     }
   }
 }
