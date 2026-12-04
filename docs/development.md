@@ -31,6 +31,12 @@ npm start
 
 Windows 开发启动前先运行 `node scripts/build-desktop-resources.mjs`，获取并校验随包的 VB-CABLE 原始资源，再运行 `npm start`；也适用于干净检出后的原生测试。Windows 安装包使用 `npm run desktop:build:windows`。首次构建需要网络。详见 [Windows 安装与更新](windows-installation.md)。
 
+## macOS 划词翻译预览版
+
+安装 [apple-codesign](https://github.com/indygreg/apple-platform-rs/releases) 提供的 `rcodesign` 后，运行 `npm run desktop:preview:mac`。预览版固定安装到 `~/Applications/VoxBridge Selection Preview.app`，使用独立的应用标识和本机签名。首次运行时，在「系统设置 → 隐私与安全性 → 辅助功能」添加并允许该预览版。已有旧预览版条目时，先移除旧条目。
+
+以后用同一命令更新预览版。脚本会复用 `~/Library/Application Support/VoxBridge Preview Signing/preview-signing.pem`，因此可以保留同一预览版的辅助功能授权。该文件包含本机签名私钥，请妥善保管。
+
 ## 检查
 
 ```sh

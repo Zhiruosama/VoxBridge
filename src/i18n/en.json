@@ -1091,5 +1091,13 @@
   "越南语": "Vietnamese",
   "泰语": "Thai",
   "阿拉伯语": "Arabic",
-  "印地语": "Hindi"
+  "印地语": "Hindi",
+  "划词翻译": "Translate selection",
+  "请在系统设置的「辅助功能」中允许 VoxBridge。": "Allow VoxBridge under Accessibility in System Settings.",
+  "打开辅助功能设置": "Open Accessibility Settings",
+  "在其他 App 中拖选文字，点击出现的「翻译」按钮。": "Drag to select text in another app, then click Translate.",
+  "无法启动划词监听。": "Could not start monitoring text selections.",
+  "无法打开辅助功能设置。": "Could not open Accessibility Settings.",
+  "正在翻译…": "Translating…",
+  "翻译失败，请检查翻译服务后重试。": "Translation failed. Check the translation service and retry."
 }
