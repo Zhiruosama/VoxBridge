@@ -1099,5 +1099,6 @@
   "无法启动划词监听。": "Could not start monitoring text selections.",
   "无法打开辅助功能设置。": "Could not open Accessibility Settings.",
   "正在翻译…": "Translating…",
-  "翻译失败，请检查翻译服务后重试。": "Translation failed. Check the translation service and retry."
+  "翻译失败，请检查翻译服务后重试。": "Translation failed. Check the translation service and retry.",
+  "无法确认所选文字。请重新选择，或手动复制后翻译。": "Could not verify the selected text. Select it again or copy it before translating."
 }

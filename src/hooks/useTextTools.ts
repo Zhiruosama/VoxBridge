@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager';
+import { invoke } from '@tauri-apps/api/core';
+import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import {
   desktop,
   focusMain,
@@ -37,7 +38,7 @@ export function useTextTools(
   const [watcher] = useState(
     () =>
       new ClipboardWatcher({
-        read: readText,
+        read: () => invoke<string | null>('read_clipboard_for_translation'),
         onStatus: setMessage,
         onText: (text) => {
           clearTimeout(pending.current);

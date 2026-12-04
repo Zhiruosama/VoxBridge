@@ -58,7 +58,7 @@
     "allow-stop-overlay-listening",
     "allow-set-main-close-behavior",
     "allow-private-preset",
-    "clipboard-manager:allow-read-text",
+    "allow-read-clipboard-for-translation",
     "clipboard-manager:allow-write-text",
     "allow-publish-text-overlay",
     "allow-read-text-overlay",

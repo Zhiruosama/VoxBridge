@@ -29,9 +29,11 @@ pub(super) struct Reader {
 const AX_READ_BUDGET: Duration = Duration::from_millis(300);
 const WEB_READY_DELAY: Duration = Duration::from_millis(2200);
 const MAX_ANCESTORS: usize = 32;
+pub(super) const AX_DOCUMENT_PROOF_LIMIT: usize = crate::providers::TEXT_TRANSLATION_LIMIT * 4;
 
 pub(super) struct Selection {
     pub(super) text: String,
+    pub(super) needs_clipboard: bool,
     // Quartz coordinates, with Y increasing down from the primary display's top edge.
     pub(super) bounds: Option<NSRect>,
 }
@@ -110,10 +112,17 @@ fn prepare_element(value: CFRetained<CFType>) -> Option<CFRetained<CFType>> {
     Some(value)
 }
 
+fn string_attribute(element: &CFType, name: &str) -> Option<String> {
+    Some(
+        attribute(element, name)?
+            .downcast::<CFString>()
+            .ok()?
+            .to_string(),
+    )
+}
+
 fn is_attribute(element: &CFType, name: &str, expected: &str) -> bool {
-    attribute(element, name)
-        .and_then(|value| value.downcast::<CFString>().ok())
-        .is_some_and(|value| value.to_string() == expected)
+    string_attribute(element, name).as_deref() == Some(expected)
 }
 
 fn secure(element: &CFType) -> bool {
@@ -140,9 +149,8 @@ fn bounds(value: &CFType) -> Option<NSRect> {
     .filter(|rect| rect.size.width > 0.0 && rect.size.height > 0.0)
 }
 
-fn text(value: CFRetained<CFType>) -> Option<String> {
+fn text(value: CFRetained<CFType>, max: usize) -> Option<String> {
     let value = value.downcast::<CFString>().ok()?;
-    let max = crate::providers::TEXT_TRANSLATION_LIMIT;
     if value.length() > (max * 2) as isize {
         return None;
     }
@@ -178,27 +186,50 @@ fn anchored(
         // Avoid translating an old selection in a different focused control.
         return None;
     }
-    Some(Selection { text, bounds })
+    Some(Selection {
+        text,
+        bounds,
+        needs_clipboard: false,
+    })
 }
 
-fn standard_selection(element: &CFType, point: NSPoint, hit: bool) -> Option<Selection> {
-    let text = text(attribute(element, "AXSelectedText")?)?;
+fn standard_selection(
+    element: &CFType,
+    point: NSPoint,
+    hit: bool,
+    web_area: bool,
+) -> Option<Selection> {
+    let raw = attribute(element, "AXSelectedText")?;
+    let needs_clipboard = web_area
+        || matches!(
+            string_attribute(element, "AXRole").as_deref(),
+            Some("AXDocument" | "AXGroup" | "AXLayoutArea" | "AXScrollArea" | "AXWebArea")
+        );
+    let limit = if needs_clipboard {
+        AX_DOCUMENT_PROOF_LIMIT
+    } else {
+        crate::providers::TEXT_TRANSLATION_LIMIT
+    };
+    let text = text(raw, limit)?;
     let bounds = attribute(element, "AXSelectedTextRange")
         .and_then(|range| parameterized(element, "AXBoundsForRange", &range))
         .and_then(|value| bounds(&value));
-    anchored(text, bounds, point, hit)
+    let mut selection = anchored(text, bounds, point, hit)?;
+    selection.needs_clipboard = needs_clipboard;
+    Some(selection)
 }
 
 fn document_selection(element: &CFType, point: NSPoint, hit: bool) -> Option<Selection> {
     let range = attribute(element, "AXSelectedTextMarkerRange")?;
-    let text = text(parameterized(
-        element,
-        "AXStringForTextMarkerRange",
-        &range,
-    )?)?;
+    let text = text(
+        parameterized(element, "AXStringForTextMarkerRange", &range)?,
+        AX_DOCUMENT_PROOF_LIMIT,
+    )?;
     let bounds = parameterized(element, "AXBoundsForTextMarkerRange", &range)
         .and_then(|value| bounds(&value));
-    anchored(text, bounds, point, hit)
+    let mut selection = anchored(text, bounds, point, hit)?;
+    selection.needs_clipboard = true;
+    Some(selection)
 }
 
 enum Search {
@@ -234,15 +265,6 @@ fn selection_in_app(application: &CFType, point: NSPoint) -> Search {
         ancestors.push((element, web_area));
     }
 
-    if let Some(selection) = ancestors
-        .first()
-        .and_then(|(element, _)| standard_selection(element, point, true))
-    {
-        return Search::Selected(selection);
-    }
-
-    // Try the web area's document range before walking intermediate groups.
-    // Chromium can expose a selected chat message only through text markers.
     let web_area = ancestors.last().filter(|(_, web_area)| *web_area);
     if let Some((document, _)) = web_area {
         if let Some(selection) = document_selection(document, point, true) {
@@ -250,11 +272,11 @@ fn selection_in_app(application: &CFType, point: NSPoint) -> Search {
         }
     }
 
-    for (element, _) in ancestors.iter().skip(1) {
+    for (element, _) in &ancestors {
         if started.elapsed() > AX_READ_BUDGET {
             return Search::Missing;
         }
-        if let Some(selection) = standard_selection(element, point, true) {
+        if let Some(selection) = standard_selection(element, point, true, web_area.is_some()) {
             return Search::Selected(selection);
         }
     }
@@ -265,9 +287,7 @@ fn selection_in_app(application: &CFType, point: NSPoint) -> Search {
     if started.elapsed() > AX_READ_BUDGET {
         return Search::Missing;
     }
-    if let Some(selection) = standard_selection(&focused, point, false) {
-        return Search::Selected(selection);
-    }
+    let mut selection = standard_selection(&focused, point, false, web_area.is_some());
 
     // Some web views return a native wrapper from hit-testing. A marker
     // selection found through focus still needs bounds matching the gesture.
@@ -282,12 +302,15 @@ fn selection_in_app(application: &CFType, point: NSPoint) -> Search {
                 if let Some(selection) = document_selection(&element, point, false) {
                     return Search::Selected(selection);
                 }
+                if let Some(selection) = &mut selection {
+                    selection.needs_clipboard = true;
+                }
                 break;
             }
             current = element_attribute(&element, "AXParent");
         }
     }
-    Search::Missing
+    selection.map_or(Search::Missing, Search::Selected)
 }
 
 impl Reader {

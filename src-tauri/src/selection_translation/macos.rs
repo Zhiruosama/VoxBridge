@@ -1,5 +1,6 @@
 use super::{
     accessibility::{self, Lookup},
+    clipboard,
     panel::{contains, Anchor, Content, Panel},
     Configuration,
 };
@@ -17,7 +18,15 @@ use objc2_app_kit::{
 use objc2_foundation::{
     NSNotification, NSObjectProtocol, NSOperationQueue, NSPoint, NSRect, NSString, NSURL,
 };
-use std::{cell::RefCell, ptr::NonNull, sync::Arc, time::Duration};
+use std::{
+    cell::RefCell,
+    ptr::NonNull,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
@@ -60,13 +69,17 @@ struct ActiveSelection {
     anchor: Anchor,
     pid: i32,
     text: String,
+    needs_clipboard: bool,
+    cancelled: Arc<AtomicBool>,
     target: usize,
     phase: Phase,
 }
 
 enum Phase {
     Offer,
+    Acquiring(String),
     Loading(String),
+    SelectionFailed,
     Failed,
     Result(String),
 }
@@ -91,7 +104,9 @@ impl Runtime {
         };
         let content = match &selection.phase {
             Phase::Offer => Content::Offer,
+            Phase::Acquiring(_) => Content::Acquiring,
             Phase::Loading(_) => Content::Loading,
+            Phase::SelectionFailed => Content::SelectionFailed,
             Phase::Failed => Content::Failed,
             Phase::Result(text) => Content::Result(text),
         };
@@ -104,12 +119,11 @@ impl Runtime {
     }
 
     fn hide(&mut self) {
-        if let Some(ActiveSelection {
-            phase: Phase::Loading(id),
-            ..
-        }) = self.selection.take()
-        {
-            let _ = providers::cancel_translation(id, self.app.state());
+        if let Some(selection) = self.selection.take() {
+            selection.cancelled.store(true, Ordering::Release);
+            if let Phase::Loading(id) = selection.phase {
+                let _ = providers::cancel_translation(id, self.app.state());
+            }
         }
         if let Some(panel) = &self.panel {
             panel.hide();
@@ -243,7 +257,7 @@ pub(super) fn dismiss() {
     STATE.with_borrow_mut(State::invalidate_selection);
 }
 
-fn frontmost_pid() -> Option<i32> {
+pub(super) fn frontmost_pid() -> Option<i32> {
     NSWorkspace::sharedWorkspace()
         .frontmostApplication()
         .map(|app| app.processIdentifier())
@@ -361,6 +375,8 @@ fn inspect_selection() {
                         },
                         pid,
                         text: selection.text,
+                        needs_clipboard: selection.needs_clipboard,
+                        cancelled: Arc::default(),
                         target: runtime
                             .configuration
                             .languages
@@ -393,43 +409,84 @@ fn request_translation(change_target: Option<usize>) {
         dismiss();
         return;
     }
-    let Some((app, profile, target, text, id, generation)) = STATE.with_borrow_mut(|state| {
-        let runtime = state.runtime.as_mut()?;
-        let selection = runtime.selection.as_mut()?;
-        if frontmost_pid() != Some(selection.pid) {
-            return None;
-        }
-        let index = match change_target {
-            Some(index)
-                if index != selection.target && !matches!(selection.phase, Phase::Offer) =>
-            {
-                index
+    let Some((app, profile, target, text, clipboard_copy, id, generation)) =
+        STATE.with_borrow_mut(|state| {
+            let runtime = state.runtime.as_mut()?;
+            let selection = runtime.selection.as_mut()?;
+            if frontmost_pid() != Some(selection.pid) {
+                return None;
             }
-            None if matches!(selection.phase, Phase::Offer | Phase::Failed) => selection.target,
-            _ => return None,
-        };
-        let target = runtime.configuration.languages.get(index)?.value.clone();
-        if let Phase::Loading(previous) = &selection.phase {
-            let _ = providers::cancel_translation(previous.clone(), runtime.app.state());
-        }
-        let id = Uuid::new_v4().to_string();
-        selection.target = index;
-        selection.phase = Phase::Loading(id.clone());
-        let text = selection.text.clone();
-        runtime.show(mtm);
-        Some((
-            runtime.app.clone(),
-            runtime.configuration.profile.clone(),
-            target,
-            text,
-            id,
-            state.generation,
-        ))
-    }) else {
+            let index = match change_target {
+                Some(index)
+                    if index != selection.target
+                        && !matches!(selection.phase, Phase::Offer | Phase::Acquiring(_)) =>
+                {
+                    index
+                }
+                None if matches!(
+                    selection.phase,
+                    Phase::Offer | Phase::Failed | Phase::SelectionFailed
+                ) =>
+                {
+                    selection.target
+                }
+                _ => return None,
+            };
+            let target = runtime.configuration.languages.get(index)?.value.clone();
+            if let Phase::Loading(previous) = &selection.phase {
+                let _ = providers::cancel_translation(previous.clone(), runtime.app.state());
+            }
+            let id = Uuid::new_v4().to_string();
+            selection.target = index;
+            let clipboard_copy = selection
+                .needs_clipboard
+                .then(|| (selection.pid, Arc::clone(&selection.cancelled)));
+            selection.phase = if clipboard_copy.is_some() {
+                Phase::Acquiring(id.clone())
+            } else {
+                Phase::Loading(id.clone())
+            };
+            let text = selection.text.clone();
+            runtime.show(mtm);
+            Some((
+                runtime.app.clone(),
+                runtime.configuration.profile.clone(),
+                target,
+                text,
+                clipboard_copy,
+                id,
+                state.generation,
+            ))
+        })
+    else {
         return;
     };
 
     tauri::async_runtime::spawn(async move {
+        let text = match clipboard_copy {
+            Some((pid, cancelled)) => {
+                let copied = tauri::async_runtime::spawn_blocking(move || {
+                    clipboard::copy_selected(pid, &text, &cancelled)
+                })
+                .await
+                .ok()
+                .flatten();
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let copy_id = id.clone();
+                if app
+                    .run_on_main_thread(move || {
+                        let input = accept_copied_selection(generation, &copy_id, copied);
+                        let _ = tx.send(input);
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+                let Ok(Some(text)) = rx.await else { return };
+                text
+            }
+            None => text,
+        };
         let result = providers::translate(
             profile,
             text,
@@ -464,6 +521,31 @@ fn request_translation(change_target: Option<usize>) {
             });
         });
     });
+}
+
+fn accept_copied_selection(generation: u64, id: &str, copied: Option<String>) -> Option<String> {
+    let mtm = MainThreadMarker::new()?;
+    STATE.with_borrow_mut(|state| {
+        if state.generation != generation {
+            return None;
+        }
+        let runtime = state.runtime.as_mut()?;
+        let selection = runtime.selection.as_mut()?;
+        if !matches!(&selection.phase, Phase::Acquiring(current) if current == id) {
+            return None;
+        }
+        let copied =
+            copied.filter(|_| accessibility::trusted() && frontmost_pid() == Some(selection.pid));
+        if let Some(text) = &copied {
+            selection.text.clone_from(text);
+            selection.needs_clipboard = false;
+            selection.phase = Phase::Loading(id.into());
+        } else {
+            selection.phase = Phase::SelectionFailed;
+        }
+        runtime.show(mtm);
+        copied
+    })
 }
 
 pub(super) fn copy_translation() {

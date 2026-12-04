@@ -1,6 +1,8 @@
 #[cfg(target_os = "macos")]
 mod accessibility;
 #[cfg(target_os = "macos")]
+mod clipboard;
+#[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
 mod panel;
@@ -17,6 +19,7 @@ struct Labels {
     translate: String,
     translating: String,
     failed: String,
+    selection_failed: String,
     retry: String,
     copy: String,
     target_language: String,
@@ -89,4 +92,24 @@ pub(crate) fn selection_translation_access(
         let _ = open_settings;
         Ok(false)
     }
+}
+
+#[tauri::command]
+pub(crate) async fn read_clipboard_for_translation(
+    window: tauri::WebviewWindow,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    if window.label() != "main" {
+        return Err("此操作仅限主窗口。".into());
+    }
+    let read = || {
+        window
+            .clipboard()
+            .read_text()
+            .map_err(|error| error.to_string())
+    };
+    #[cfg(target_os = "macos")]
+    return clipboard::read_for_watcher(read);
+    #[cfg(not(target_os = "macos"))]
+    read().map(Some)
 }
