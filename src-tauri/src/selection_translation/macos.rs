@@ -59,6 +59,7 @@ struct ActiveSelection {
     anchor: Anchor,
     pid: i32,
     text: String,
+    target: usize,
     phase: Phase,
 }
 
@@ -67,6 +68,19 @@ enum Phase {
     Loading(String),
     Failed,
     Result(String),
+}
+
+impl Phase {
+    fn finish(&mut self, id: &str, result: Result<String, String>) -> bool {
+        if !matches!(self, Self::Loading(current) if current == id) {
+            return false;
+        }
+        *self = match result {
+            Ok(text) => Self::Result(text),
+            Err(_) => Self::Failed,
+        };
+        true
+    }
 }
 
 impl Runtime {
@@ -82,7 +96,8 @@ impl Runtime {
         };
         self.panel.get_or_insert_with(|| Panel::new(mtm)).show(
             selection.anchor,
-            &self.configuration.labels,
+            &self.configuration,
+            selection.target,
             content,
         );
     }
@@ -315,6 +330,12 @@ fn inspect_selection() {
                         },
                         pid,
                         text: selection.text,
+                        target: runtime
+                            .configuration
+                            .languages
+                            .iter()
+                            .position(|language| language.value == runtime.configuration.target)
+                            .unwrap_or_default(),
                         phase: Phase::Offer,
                     });
                     runtime.show(mtm);
@@ -326,6 +347,14 @@ fn inspect_selection() {
 }
 
 pub(super) fn translate() {
+    request_translation(None);
+}
+
+pub(super) fn select_target(index: usize) {
+    request_translation(Some(index));
+}
+
+fn request_translation(change_target: Option<usize>) {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
@@ -336,19 +365,31 @@ pub(super) fn translate() {
     let Some((app, profile, target, text, id, generation)) = STATE.with_borrow_mut(|state| {
         let runtime = state.runtime.as_mut()?;
         let selection = runtime.selection.as_mut()?;
-        if !matches!(selection.phase, Phase::Offer | Phase::Failed)
-            || frontmost_pid() != Some(selection.pid)
-        {
+        if frontmost_pid() != Some(selection.pid) {
             return None;
         }
+        let index = match change_target {
+            Some(index)
+                if index != selection.target && !matches!(selection.phase, Phase::Offer) =>
+            {
+                index
+            }
+            None if matches!(selection.phase, Phase::Offer | Phase::Failed) => selection.target,
+            _ => return None,
+        };
+        let target = runtime.configuration.languages.get(index)?.value.clone();
+        if let Phase::Loading(previous) = &selection.phase {
+            let _ = providers::cancel_translation(previous.clone(), runtime.app.state());
+        }
         let id = Uuid::new_v4().to_string();
+        selection.target = index;
         selection.phase = Phase::Loading(id.clone());
         let text = selection.text.clone();
         runtime.show(mtm);
         Some((
             runtime.app.clone(),
             runtime.configuration.profile.clone(),
-            runtime.configuration.target.clone(),
+            target,
             text,
             id,
             state.generation,
@@ -363,7 +404,7 @@ pub(super) fn translate() {
             text,
             "自动识别".into(),
             target,
-            id,
+            id.clone(),
             None,
             None,
             Some(true),
@@ -384,14 +425,9 @@ pub(super) fn translate() {
                 }
                 if let Some(runtime) = &mut state.runtime {
                     if let Some(selection) = &mut runtime.selection {
-                        selection.phase = match result {
-                            Ok(text) => {
-                                selection.text.clear();
-                                Phase::Result(text)
-                            }
-                            Err(_) => Phase::Failed,
-                        };
-                        runtime.show(mtm);
+                        if selection.phase.finish(&id, result) {
+                            runtime.show(mtm);
+                        }
                     }
                 }
             });
@@ -417,4 +453,19 @@ pub(super) fn copy_translation() {
             );
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ignores_a_cancelled_language_request_after_switching_targets() {
+        let mut phase = Phase::Loading("current".into());
+        assert!(!phase.finish("previous", Ok("Old translation".into())));
+        assert!(matches!(phase, Phase::Loading(_)));
+        assert!(phase.finish("current", Ok("New translation".into())));
+        assert!(!phase.finish("previous", Err("Cancelled".into())));
+        assert!(matches!(phase, Phase::Result(text) if text == "New translation"));
+    }
 }

@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { desktop } from '../bridge';
 import { translationRequestProfile } from '../core/settings';
+import { textTranslationLanguages } from '../core/text-translation';
 import type { Settings } from '../core/types';
 import { translatedMessage } from '../i18n';
 
@@ -15,17 +16,23 @@ export function useSelectionTranslation(settings: Settings, target: string) {
   const configuration = useMemo(() => {
     const locale = settings.uiLanguage;
     const label = (key: string) => (locale === 'zh-CN' ? key : translatedMessage(key, locale));
+    const languages = textTranslationLanguages.map((value) => ({ value, label: label(value) }));
+    const defaultLanguage = languages.find(
+      (language) => language.value === target || language.label === label(target),
+    );
+    if (!defaultLanguage) languages.push({ value: target, label: label(target) });
     return {
       profile: translationRequestProfile(settings),
-      target,
+      target: defaultLanguage?.value ?? target,
+      theme: settings.theme,
+      languages,
       labels: {
         translate: label('翻译'),
         translating: label('正在翻译…'),
         failed: label('翻译失败，请检查翻译服务后重试。'),
         retry: label('重试'),
         copy: label('复制'),
-        close: label('关闭'),
-        target: label(target),
+        targetLanguage: label('目标语言'),
       },
     };
   }, [settings, target]);

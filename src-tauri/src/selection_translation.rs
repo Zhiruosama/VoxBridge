@@ -19,8 +19,22 @@ struct Labels {
     failed: String,
     retry: String,
     copy: String,
-    close: String,
-    target: String,
+    target_language: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Theme {
+    Light,
+    Dark,
+    System,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+struct Language {
+    value: String,
+    label: String,
 }
 
 #[derive(Deserialize)]
@@ -29,6 +43,8 @@ struct Labels {
 pub(crate) struct Configuration {
     profile: TranslationProfile,
     target: String,
+    theme: Theme,
+    languages: Vec<Language>,
     labels: Labels,
 }
 
