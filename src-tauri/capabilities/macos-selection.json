@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "macos-selection",
+  "description": "macOS selection translation controls for the main window",
+  "windows": ["main"],
+  "platforms": ["macOS"],
+  "permissions": ["allow-configure-selection-translation", "allow-selection-translation-access"]
+}

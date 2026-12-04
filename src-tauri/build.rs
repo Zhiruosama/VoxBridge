@@ -80,6 +80,8 @@ fn main() {
             "show_text_overlay",
             "hide_text_overlay",
             "text_overlay_action",
+            "configure_selection_translation",
+            "selection_translation_access",
             "publish_overlay",
             "read_overlay",
             "read_overlay_voice",

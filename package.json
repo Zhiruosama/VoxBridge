@@ -18,6 +18,7 @@
     "start": "tauri dev",
     "desktop": "tauri dev",
     "desktop:build": "tauri build",
+    "desktop:preview:mac": "node scripts/build-macos-preview.mjs",
     "desktop:build:mac": "tauri build --bundles app,dmg",
     "desktop:build:windows": "node scripts/build-windows-installer.mjs",
     "postdesktop:build": "node scripts/verify-macos-app.mjs",

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties }
 import { textSplitRatio, textSplitStorageKey } from '../core/text-translation-layout';
 import { ArrowRight, Check, Copy, LoaderCircle, Settings2, X } from 'lucide-react';
 import {
+  textTranslationLanguages,
   textTranslationLimitError,
   textTranslationSubmitKey,
   type TextTranslationController,
@@ -14,18 +15,6 @@ import type { Settings } from '../core/types';
 import { t } from '../i18n';
 import Select from './Select';
 
-const languages = [
-  '英语',
-  '简体中文',
-  '日语',
-  '韩语',
-  '西班牙语',
-  '印尼语',
-  '粤语',
-  '芬兰语',
-  '俄语',
-  '德语',
-];
 export default function TextTranslation({
   controller,
   tools,
@@ -85,8 +74,9 @@ export default function TextTranslation({
   const [copied, setCopied] = useState('');
   const [copyError, setCopyError] = useState(false);
   const profile = translationRequestProfile(settings);
-  const options = languages.map((label) => ({ label, value: label }));
+  const options = textTranslationLanguages.map((label) => ({ label, value: label }));
   const submit = tools.translate;
+  const selection = tools.selection;
   const inputTooLong = state.error === textTranslationLimitError;
   return (
     <section
@@ -142,7 +132,29 @@ export default function TextTranslation({
           >
             {t('翻译浮窗')}
           </button>
+          {selection.available && (
+            <button
+              role="switch"
+              aria-checked={selection.enabled}
+              onClick={() => selection.changeEnabled(!selection.enabled)}
+            >
+              {t('划词翻译')}
+              <span className="clipboard-switch-dot" aria-hidden="true" />
+            </button>
+          )}
         </div>
+        {selection.enabled && selection.trusted === false && (
+          <p>
+            {t('请在系统设置的「辅助功能」中允许 VoxBridge。')}{' '}
+            <button className="subtle" onClick={() => void selection.openSettings()}>
+              {t('打开辅助功能设置')}
+            </button>
+          </p>
+        )}
+        {selection.enabled && selection.trusted && (
+          <p>{t('在其他 App 中拖选文字，点击出现的「翻译」按钮。')}</p>
+        )}
+        {selection.error && <p role="status">{t(selection.error)}</p>}
         {tools.watching && (
           <p>
             {t(
