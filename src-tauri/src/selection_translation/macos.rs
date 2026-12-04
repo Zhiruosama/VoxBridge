@@ -1,5 +1,5 @@
 use super::{
-    accessibility,
+    accessibility::{self, Lookup},
     panel::{contains, Anchor, Content, Panel},
     Configuration,
 };
@@ -17,7 +17,7 @@ use objc2_app_kit::{
 use objc2_foundation::{
     NSNotification, NSObjectProtocol, NSOperationQueue, NSPoint, NSRect, NSString, NSURL,
 };
-use std::{cell::RefCell, ptr::NonNull, time::Duration};
+use std::{cell::RefCell, ptr::NonNull, sync::Arc, time::Duration};
 use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
@@ -51,6 +51,7 @@ struct Runtime {
     app: AppHandle,
     configuration: Configuration,
     monitors: Monitors,
+    reader: Arc<accessibility::Reader>,
     panel: Option<Panel>,
     selection: Option<ActiveSelection>,
 }
@@ -212,6 +213,7 @@ pub(super) fn configure(
                     app,
                     configuration,
                     monitors: Monitors::install()?,
+                    reader: Arc::default(),
                     panel: None,
                     selection: None,
                 });
@@ -265,8 +267,18 @@ fn inspect_selection() {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
-    let Some(pid) = frontmost_pid().filter(|&pid| pid as u32 != std::process::id()) else {
+    let Some(application) = NSWorkspace::sharedWorkspace().frontmostApplication() else {
         return;
+    };
+    let pid = application.processIdentifier();
+    if pid as u32 == std::process::id() {
+        return;
+    }
+    let source = accessibility::Source {
+        pid,
+        launch_date: application
+            .launchDate()
+            .map(|date| date.timeIntervalSince1970().to_bits()),
     };
     let pointer = NSEvent::mouseLocation();
     let screens = NSScreen::screens(mtm);
@@ -283,11 +295,14 @@ fn inspect_selection() {
     };
     let screen = screen.visibleFrame();
     let point = NSPoint::new(pointer.x, desktop_top - pointer.y);
-    let Some((app, generation)) = STATE.with_borrow(|state| {
-        state
-            .runtime
-            .as_ref()
-            .map(|runtime| (runtime.app.clone(), state.generation))
+    let Some((app, reader, generation)) = STATE.with_borrow(|state| {
+        state.runtime.as_ref().map(|runtime| {
+            (
+                runtime.app.clone(),
+                Arc::clone(&runtime.reader),
+                state.generation,
+            )
+        })
     }) else {
         return;
     };
@@ -295,10 +310,26 @@ fn inspect_selection() {
     let inspection = tauri::async_runtime::spawn(async move {
         // Mouse-up is observed before some apps finish updating their AX selection.
         tokio::time::sleep(Duration::from_millis(75)).await;
-        let Ok(Some(selection)) =
-            tauri::async_runtime::spawn_blocking(move || accessibility::read(pid, point)).await
-        else {
-            return;
+        let first_reader = Arc::clone(&reader);
+        let first =
+            tauri::async_runtime::spawn_blocking(move || first_reader.lookup(source, point, true))
+                .await;
+        let selection = match first {
+            Ok(Lookup::Selected(selection)) => selection,
+            Ok(Lookup::Waiting(delay)) => {
+                // Electron enables the document tree asynchronously. A new
+                // selection cancels this timer through the existing generation.
+                tokio::time::sleep(delay).await;
+                let retry = tauri::async_runtime::spawn_blocking(move || {
+                    reader.lookup(source, point, false)
+                })
+                .await;
+                let Ok(Lookup::Selected(selection)) = retry else {
+                    return;
+                };
+                selection
+            }
+            _ => return,
         };
         let bounds = selection.bounds.map(|rect| {
             NSRect::new(
