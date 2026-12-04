@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClipboardWatcher } from './clipboard-watch';
 function fixture() {
-  let text = 'existing clipboard';
+  let text: string | null = 'existing clipboard';
   const read = vi.fn(async () => text);
   const onText = vi.fn();
   const onStatus = vi.fn();
@@ -11,7 +11,7 @@ function fixture() {
     read,
     onText,
     onStatus,
-    copy: (value: string) => {
+    copy: (value: string | null) => {
       text = value;
     },
   };
@@ -42,6 +42,20 @@ describe('explicit clipboard watching', () => {
     f.copy('off');
     await tick(2000);
     expect(f.read).toHaveBeenCalledTimes(count);
+  });
+  it('keeps its baseline when a selection translation temporarily holds the clipboard', async () => {
+    const f = fixture();
+    f.copy(null);
+    f.watcher.start();
+    await tick(1000);
+    f.copy('existing clipboard');
+    await tick();
+    expect(f.onText).not.toHaveBeenCalled();
+    f.copy(null);
+    await tick();
+    f.copy('A real copy');
+    await tick();
+    expect(f.onText.mock.calls).toEqual([['A real copy']]);
   });
   it('ignores own output once, even after a long pause, and allows new external copies later', async () => {
     const f = fixture();
