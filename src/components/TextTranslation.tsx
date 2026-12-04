@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties }
 import { textSplitRatio, textSplitStorageKey } from '../core/text-translation-layout';
 import { ArrowRight, Check, Copy, LoaderCircle, Settings2, X } from 'lucide-react';
 import {
+  textTranslationLanguages,
   textTranslationLimitError,
   textTranslationSubmitKey,
   type TextTranslationController,
@@ -14,18 +15,6 @@ import type { Settings } from '../core/types';
 import { t } from '../i18n';
 import Select from './Select';
 
-const languages = [
-  '英语',
-  '简体中文',
-  '日语',
-  '韩语',
-  '西班牙语',
-  '印尼语',
-  '粤语',
-  '芬兰语',
-  '俄语',
-  '德语',
-];
 export default function TextTranslation({
   controller,
   tools,
@@ -85,7 +74,7 @@ export default function TextTranslation({
   const [copied, setCopied] = useState('');
   const [copyError, setCopyError] = useState(false);
   const profile = translationRequestProfile(settings);
-  const options = languages.map((label) => ({ label, value: label }));
+  const options = textTranslationLanguages.map((label) => ({ label, value: label }));
   const submit = tools.translate;
   const selection = tools.selection;
   const inputTooLong = state.error === textTranslationLimitError;

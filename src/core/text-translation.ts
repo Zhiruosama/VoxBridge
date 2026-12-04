@@ -5,6 +5,18 @@ import type { ProviderProfile } from './types';
 import { validateProfile } from './settings';
 
 type Dependencies = Pick<typeof import('../bridge'), 'translate' | 'cancelTranslation'>;
+export const textTranslationLanguages = [
+  '英语',
+  '简体中文',
+  '日语',
+  '韩语',
+  '西班牙语',
+  '印尼语',
+  '粤语',
+  '芬兰语',
+  '俄语',
+  '德语',
+];
 export const textTranslationLimit = 10_000;
 export const textTranslationLimitError = `每次最多翻译 ${textTranslationLimit} 个字符。`;
 
