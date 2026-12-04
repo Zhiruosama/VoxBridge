@@ -18,6 +18,7 @@ import type { TextOverlayAction } from '../core/text-overlay';
 import type { Settings } from '../core/types';
 import { translationRequestProfile } from '../core/settings';
 import { recoveryHint } from '../core/operation-feedback';
+import { useSelectionTranslation } from './useSelectionTranslation';
 
 /** Kept in the main WebView so hiding the window or changing pages does not stop watching. */
 export function useTextTools(
@@ -144,6 +145,7 @@ export function useTextTools(
     return () => document.removeEventListener('copy', ownSelection);
   }, [watcher]);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const selection = useSelectionTranslation(settings, state.target);
   const version = useRef(Date.now());
   const text = state.input.trim();
   const canTranslate = !!text && !exceedsTextTranslationLimit(text) && !state.busy;
@@ -191,6 +193,7 @@ export function useTextTools(
     }
   }
   return {
+    selection,
     watching,
     automatic,
     message,

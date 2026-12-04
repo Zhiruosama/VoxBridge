@@ -16,6 +16,7 @@ mod platform;
 mod private_preset;
 mod providers;
 mod recovery;
+mod selection_translation;
 mod setup;
 mod speech;
 mod speech_shortcut;
@@ -156,6 +157,8 @@ pub fn run() {
             text_overlay::show_text_overlay,
             text_overlay::hide_text_overlay,
             text_overlay::text_overlay_action,
+            selection_translation::configure_selection_translation,
+            selection_translation::selection_translation_access,
             overlay::publish_overlay,
             overlay::read_overlay,
             overlay::voice::read_overlay_voice,

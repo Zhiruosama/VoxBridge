@@ -87,6 +87,7 @@ export default function TextTranslation({
   const profile = translationRequestProfile(settings);
   const options = languages.map((label) => ({ label, value: label }));
   const submit = tools.translate;
+  const selection = tools.selection;
   const inputTooLong = state.error === textTranslationLimitError;
   return (
     <section
@@ -142,7 +143,29 @@ export default function TextTranslation({
           >
             {t('翻译浮窗')}
           </button>
+          {selection.available && (
+            <button
+              role="switch"
+              aria-checked={selection.enabled}
+              onClick={() => selection.changeEnabled(!selection.enabled)}
+            >
+              {t('划词翻译')}
+              <span className="clipboard-switch-dot" aria-hidden="true" />
+            </button>
+          )}
         </div>
+        {selection.enabled && selection.trusted === false && (
+          <p>
+            {t('请在系统设置的「辅助功能」中允许 VoxBridge。')}{' '}
+            <button className="subtle" onClick={() => void selection.openSettings()}>
+              {t('打开辅助功能设置')}
+            </button>
+          </p>
+        )}
+        {selection.enabled && selection.trusted && (
+          <p>{t('在其他 App 中拖选文字，点击出现的「翻译」按钮。')}</p>
+        )}
+        {selection.error && <p role="status">{t(selection.error)}</p>}
         {tools.watching && (
           <p>
             {t(

@@ -251,7 +251,7 @@ pub fn cancel_translation(
 }
 
 const SHORT_TRANSLATION_LIMIT: usize = 2_000;
-const TEXT_TRANSLATION_LIMIT: usize = 10_000;
+pub(crate) const TEXT_TRANSLATION_LIMIT: usize = 10_000;
 const TRANSLATION_TIMEOUT: Duration = Duration::from_secs(15);
 const LONG_TEXT_TIMEOUT: Duration = Duration::from_secs(120);
 pub(crate) const TRANSLATION_RESPONSE_LIMIT: usize = 1_048_576;
