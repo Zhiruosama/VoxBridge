@@ -5,6 +5,7 @@ import main from '../../src-tauri/capabilities/main.json';
 import subtitle from '../../src-tauri/capabilities/subtitle.json';
 import setup from '../../src-tauri/capabilities/setup.json';
 import macChrome from '../../src-tauri/capabilities/macos-chrome.json';
+import macSelection from '../../src-tauri/capabilities/macos-selection.json';
 import windowsChrome from '../../src-tauri/capabilities/windows-chrome.json';
 import installerHooks from '../../native/windows/installer-hooks.nsh?raw';
 
@@ -27,6 +28,14 @@ describe('native command permission integration', () => {
     expect(windowsChrome.permissions).toContain('core:window:allow-internal-toggle-maximize');
     expect(subtitle.permissions).not.toContain('allow-zoom-main-window');
     expect(macChrome.permissions).toHaveLength(2);
+  });
+  it('limits selection translation controls to the macOS main window', () => {
+    expect(macSelection.platforms).toEqual(['macOS']);
+    expect(macSelection.windows).toEqual(['main']);
+    expect(macSelection.permissions).toEqual([
+      'allow-configure-selection-translation',
+      'allow-selection-translation-access',
+    ]);
   });
   it('isolates installer commands and excludes saved keys and audio from setup', () => {
     expect(setup.windows).toEqual(['setup']);
