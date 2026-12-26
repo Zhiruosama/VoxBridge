@@ -116,6 +116,7 @@ export interface Settings {
 }
 export interface Segment {
   speaker?: number;
+  startMs?: number;
   paragraphId?: string;
   paragraphSize?: number;
   paragraphCharacters?: number;

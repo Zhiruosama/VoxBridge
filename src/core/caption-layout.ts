@@ -6,6 +6,24 @@ export type ParagraphIdentity = Pick<
   'paragraphId' | 'paragraphSize' | 'paragraphCharacters' | 'recognitionGroup'
 >;
 
+const leadIn = /^(?:i mean|what i mean is|i meant|我是说|我的意思是|我想说)[.,，。…\s]*$/iu;
+
+// Start times approximate turn spacing, not silence. Only apply the short
+// window to brief fragments so a long clause can still take its continuation.
+function continuesThought(previous: Segment, source: string, startMs?: number) {
+  const last = previous.source.trim();
+  if (/[?？]$/u.test(last) || leadIn.test(source.trim())) return false;
+  if (last.length <= 24 && previous.startMs !== undefined && startMs !== undefined) {
+    const gap = startMs - previous.startMs;
+    if (gap < 0 || gap > 3500) return false;
+  }
+  return leadIn.test(last) || !/[?？]$/u.test(source.trim());
+}
+
+export function connectFragment(value: string, hasNext: boolean) {
+  return hasNext && leadIn.test(value) ? value.replace(/[.。]$/u, '') : value;
+}
+
 /** Assign identity only when source text is committed, never when a translation arrives.
  * Counts travel with the last member so trimming the first member cannot regroup history. */
 export function assignParagraph(
@@ -14,6 +32,7 @@ export function assignParagraph(
   source: string,
   group: string,
   speaker?: number,
+  startMs?: number,
 ): ParagraphIdentity {
   const characters = Array.from(source).length;
   const limit = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(source) ? 120 : 360;
@@ -22,6 +41,7 @@ export function assignParagraph(
     previous.recognitionGroup === group &&
     previous.speaker === speaker &&
     previous.paragraphId &&
+    continuesThought(previous, source, startMs) &&
     (previous.paragraphSize ?? 1) < 3 &&
     (previous.paragraphCharacters ?? 0) + characters <= limit;
   return {

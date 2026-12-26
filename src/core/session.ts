@@ -21,6 +21,7 @@ export function applyTranscript(state: Session, event: TranscriptEvent, speaker?
         event.text,
         `${event.sessionId}:${event.generation ?? 0}`,
         speaker,
+        event.startMs,
       )
     : {};
   const segment = {
@@ -34,6 +35,7 @@ export function applyTranscript(state: Session, event: TranscriptEvent, speaker?
         }
       : {}),
     id: event.segmentId,
+    startMs: event.startMs ?? existing?.startMs,
     revision: event.revision,
     source: event.text,
     final: event.final,

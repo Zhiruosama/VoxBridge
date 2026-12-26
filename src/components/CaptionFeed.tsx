@@ -3,6 +3,7 @@ import { t, useUiLanguage, type UiLanguage } from '../i18n';
 import {
   captionGroups,
   captionSeparator,
+  connectFragment,
   type CaptionLayout,
   type CaptionMember,
 } from '../core/caption-layout';
@@ -84,9 +85,13 @@ const CaptionGroup = memo(function CaptionGroup({ lines, layout, scope, content 
     content !== 'translation' && (!main || line.source.trim() !== line.translation?.trim());
   function row(kind: 'source' | 'translation') {
     let previous = '';
-    return lines.map((line) => {
+    return lines.map((line, index) => {
       if (kind === 'source' && !hasSource(line)) return null;
-      const value = kind === 'source' ? line.source : (line.translation ?? '');
+      const next = lines[index + 1];
+      const value = connectFragment(
+        kind === 'source' ? line.source : (line.translation ?? ''),
+        !!next && (kind === 'source' ? hasSource(next) : !!next.translation),
+      );
       const pending =
         kind === 'translation' && !line.translation && (line.final || content === 'translation');
       if (!value && !pending) return null;

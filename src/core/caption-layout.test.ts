@@ -37,6 +37,43 @@ function three() {
 const lines = (state: Session) => workspaceCaptions(state.segments, defaults.captionColors);
 
 describe('caption display projection', () => {
+  it('keeps a short lead-in with its continuation without joining questions or distant turns', () => {
+    let state: Session = { id: 'chat', segments: [] };
+    for (const [i, text] of [
+      'Tonight?',
+      'Yeah.',
+      'Wait.',
+      'I mean.',
+      'Tomorrow.',
+      'Okay.',
+    ].entries()) {
+      state = applyTranscript(state, {
+        sessionId: 'chat',
+        segmentId: String(i),
+        revision: 1,
+        final: true,
+        text,
+        startMs: i === 5 ? 9000 : i * 1000,
+      });
+    }
+    state = applyTranslation(state, 'chat', '3', 1, '我是说。');
+    state = applyTranslation(state, 'chat', '4', 1, '明天。');
+    for (const members of [
+      lines(state),
+      overlaySnapshot(state, 'running', defaults.subtitle, 1).lines,
+    ]) {
+      expect(captionGroups(members, 'paragraph').map((g) => g.members.length)).toEqual([
+        1, 2, 2, 1,
+      ]);
+      const render = (layout: 'sentence' | 'paragraph') =>
+        renderToStaticMarkup(
+          createElement(CaptionFeed, { lines: members, scope: 'workspace', layout }),
+        ).replace(/<[^>]+>/g, '');
+      expect(render('paragraph')).toContain('我是说明天。');
+      expect(render('sentence')).toContain('我是说。');
+    }
+  });
+
   it('reuses cloned caption groups but refreshes every displayed field and locale', () => {
     const group = {
       lines: lines(three()),
