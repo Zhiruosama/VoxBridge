@@ -1,23 +1,13 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import App from './App';
-import SubtitleOverlay from './components/SubtitleOverlay';
-import TextTranslationOverlay from './components/TextTranslationOverlay';
-import SelectionPanel from './components/SelectionPanel';
-import Setup from './components/Setup';
-import Uninstall from './components/Uninstall';
-import UpdateSetup from './components/UpdateSetup';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { invoke, isTauri } from '@tauri-apps/api/core';
-import { bootstrapPrivatePreset } from './core/private-preset';
+import { isTauri } from '@tauri-apps/api/core';
 import '@fontsource-variable/noto-sans-sc';
 import './styles.css';
 
-const subtitleWindow = isTauri() && getCurrentWebviewWindow().label === 'subtitle';
-const textWindow = isTauri() && getCurrentWebviewWindow().label === 'text-overlay';
-const selectionWindow = isTauri() && getCurrentWebviewWindow().label === 'selection';
-const setupWindow = isTauri() && getCurrentWebviewWindow().label === 'setup';
-const overlayWindow = subtitleWindow || textWindow || selectionWindow;
+const desktop = isTauri();
+const label = desktop ? getCurrentWebviewWindow().label : 'main';
+const overlayWindow = ['subtitle', 'text-overlay', 'selection'].includes(label);
 if (overlayWindow) document.documentElement.dataset.overlay = 'true';
 
 function StartupReady() {
@@ -27,34 +17,33 @@ function StartupReady() {
   return null;
 }
 
-async function start() {
-  let bootstrapError = '';
-  if (isTauri() && !overlayWindow && !setupWindow) {
-    try {
-      await bootstrapPrivatePreset((install) => invoke('private_preset', { install }));
-    } catch {
-      bootstrapError = '体验配置导入失败，原有设置与密钥未覆盖，请重启重试。';
+async function loadWindow() {
+  switch (label) {
+    case 'subtitle':
+      return React.createElement((await import('./components/SubtitleOverlay')).default);
+    case 'text-overlay':
+      return React.createElement((await import('./components/TextTranslationOverlay')).default);
+    case 'selection':
+      return React.createElement((await import('./components/SelectionPanel')).default);
+    case 'setup': {
+      const mode = new URLSearchParams(location.search).get('mode');
+      if (mode === 'uninstall')
+        return React.createElement((await import('./components/Uninstall')).default);
+      if (mode === 'update')
+        return React.createElement((await import('./components/UpdateSetup')).default);
+      return React.createElement((await import('./components/Setup')).default);
     }
+    default:
+      return (await import('./main-window')).mainWindow(desktop);
   }
+}
+
+async function start() {
+  // Keep the splash until the actual window commits, including its styles and preset.
+  const content = await loadWindow();
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-      {subtitleWindow ? (
-        <SubtitleOverlay />
-      ) : textWindow ? (
-        <TextTranslationOverlay />
-      ) : selectionWindow ? (
-        <SelectionPanel />
-      ) : setupWindow ? (
-        new URLSearchParams(location.search).get('mode') === 'uninstall' ? (
-          <Uninstall />
-        ) : new URLSearchParams(location.search).get('mode') === 'update' ? (
-          <UpdateSetup />
-        ) : (
-          <Setup />
-        )
-      ) : (
-        <App bootstrapError={bootstrapError} />
-      )}
+      {content}
       {!overlayWindow && <StartupReady />}
     </React.StrictMode>,
   );
