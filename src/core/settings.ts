@@ -160,6 +160,26 @@ export function validateProfile(profile: ProviderProfile): string | null {
   return null;
 }
 
+/** A draft-only preset. Leave service choices, audio routing and privacy opt-ins alone. */
+export function hasDiscordCaptions(settings: Settings) {
+  return (
+    settings.captionLayout === 'paragraph' &&
+    settings.subtitleContextMode === 'conversation' &&
+    settings.subtitle.mode === 'continuous' &&
+    settings.subtitle.content === 'bilingual'
+  );
+}
+
+export function applyDiscordCaptions(settings: Settings): Settings {
+  if (hasDiscordCaptions(settings)) return settings;
+  return {
+    ...settings,
+    captionLayout: 'paragraph',
+    subtitleContextMode: 'conversation',
+    subtitle: { ...settings.subtitle, mode: 'continuous', content: 'bilingual' },
+  };
+}
+
 export function profileFor(settings: Settings, stage: Stage): ProviderProfile {
   return (
     settings.profiles.find((p) => p.id === settings.active[stage] && p.stage === stage) ?? {

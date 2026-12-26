@@ -10,6 +10,8 @@ import {
 } from './translation-prompt';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  applyDiscordCaptions,
+  hasDiscordCaptions,
   defaults,
   loadSettings,
   parseSettings,
@@ -23,6 +25,26 @@ import { migrateLegacyOutputRouting } from './audio-routing';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('settings recovery', () => {
+  it('applies the Discord caption preset without changing providers, languages or speech preferences', () => {
+    const before = structuredClone(defaults);
+    before.subtitle.mode = 'compact';
+    before.subtitle.content = 'source';
+    before.subtitle.fontSize = 28;
+    before.composer.outgoingContext = false;
+    before.listening.targetLanguage = '日语';
+    const after = applyDiscordCaptions(before);
+    expect(hasDiscordCaptions(before)).toBe(false);
+    expect(after).toEqual({
+      ...before,
+      captionLayout: 'paragraph',
+      subtitleContextMode: 'conversation',
+      subtitle: { ...before.subtitle, mode: 'continuous', content: 'bilingual' },
+    });
+    expect(applyDiscordCaptions(after)).toBe(after);
+    expect(hasDiscordCaptions(parseSettings(after))).toBe(true);
+    expect(hasDiscordCaptions({ ...after, captionLayout: 'sentence' })).toBe(false);
+  });
+
   it('requires explicit opt-in for automatic updates and preserves existing settings', () => {
     const old = structuredClone(defaults) as Partial<typeof defaults>;
     delete old.automaticUpdates;

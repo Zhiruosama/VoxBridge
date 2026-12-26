@@ -15,7 +15,14 @@ import {
   removeTranslationPromptPreset,
   saveTranslationPromptPreset,
 } from '../core/translation-prompt';
-import { blankProfile, profileFor, captionColorDefaults, defaults } from '../core/settings';
+import {
+  applyDiscordCaptions,
+  hasDiscordCaptions,
+  blankProfile,
+  profileFor,
+  captionColorDefaults,
+  defaults,
+} from '../core/settings';
 import {
   previewDeviceOptions,
   sendDeviceOptions,
@@ -108,6 +115,7 @@ export default function SettingsPanel({
   const stage: Stage = section === 'general' ? 'translation' : section;
   useUiLanguage();
   const profile = profileFor(draft, stage);
+  const discordCaptions = hasDiscordCaptions(draft);
   const [entry, setEntry] = useState({ id: '', value: '' });
   const secret = section !== 'general' && entry.id === profile.id ? entry.value : '';
   const setSecret = (value: string) => setEntry({ id: profile.id, value });
@@ -491,6 +499,22 @@ export default function SettingsPanel({
           <section className="preference-section" aria-labelledby="listening-language-heading">
             <h2 id="listening-language-heading">{t('监听字幕')}</h2>
             <div className="preference-card">
+              <SettingRow
+                title={t('Discord 闲聊预设')}
+                description={t(
+                  '启用自然段和连续双语字幕。保存后重新监听，翻译会参考更多近期对话。',
+                )}
+              >
+                <button
+                  type="button"
+                  className="subtle"
+                  disabled={busy || discordCaptions}
+                  onClick={() => setDraft(applyDiscordCaptions)}
+                >
+                  {discordCaptions && <Check size={14} aria-hidden="true" />}
+                  {discordCaptions ? t('已应用') : t('应用预设')}
+                </button>
+              </SettingRow>
               <SettingRow
                 title={t('识别语言')}
                 description={asrLanguageHint(
