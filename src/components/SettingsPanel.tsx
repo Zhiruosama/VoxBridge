@@ -1332,13 +1332,21 @@ export default function SettingsPanel({
             {stage === 'translation' && (
               <details
                 className="service-extensions preference-card"
-                open={/^deepseek/i.test(profile.modelId) || undefined}
+                open={
+                  /^deepseek/i.test(profile.modelId) ||
+                  profile.modelId.trim() === 'gpt-6-luna' ||
+                  undefined
+                }
               >
                 <summary>
                   <span>{t('服务扩展参数')}</span>
                   <ChevronDown size={16} aria-hidden="true" />
                 </summary>
-                <p>{t('仅在服务明确支持时设置；不确定时保留服务默认。')}</p>
+                <p>
+                  {profile.modelId.trim() === 'gpt-6-luna'
+                    ? t('关闭推理可减少实时字幕的等待。开启时使用中等推理强度。')
+                    : t('仅在服务明确支持时设置；不确定时保留服务默认。')}
+                </p>
                 <SettingRow title={t('思考模式')}>
                   <Select
                     label={t('翻译思考模式')}

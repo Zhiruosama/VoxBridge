@@ -627,9 +627,17 @@ async fn request_translation_mode(
                 serde_json::json!(context.payload(text).to_string());
         }
     };
-    // This vendor extension is opt-in; generic compatible services receive no extra field.
+    // Keep vendor options opt-in. Luna's Chat Completions endpoint uses
+    // reasoning_effort, whereas DeepSeek accepts a thinking object.
     if let Some(thinking) = thinking {
-        payload["thinking"] = serde_json::json!({ "type": thinking });
+        if model.trim() == "gpt-6-luna" {
+            payload["reasoning_effort"] = serde_json::json!(match thinking {
+                Thinking::Disabled => "none",
+                Thinking::Enabled => "medium",
+            });
+        } else {
+            payload["thinking"] = serde_json::json!({ "type": thinking });
+        }
     }
     let mut last_failure = String::new();
     for _ in 0..2 {
@@ -1080,6 +1088,36 @@ mod tests {
             assert!(error.contains(expected));
             assert!(!error.contains("private server detail"));
             server.join().unwrap();
+        }
+    }
+    #[tokio::test]
+    async fn luna_effort_is_opt_in_and_excludes_vendor_thinking() {
+        for (setting, effort) in [
+            (None, None),
+            (Some(Thinking::Disabled), Some("none")),
+            (Some(Thinking::Enabled), Some("medium")),
+        ] {
+            let (url, server) = mock_server(
+                "200 OK",
+                r#"{"choices":[{"finish_reason":"stop","message":{"content":"你好"}}]}"#,
+            );
+            request_translation(
+                url,
+                "fixture".into(),
+                "gpt-6-luna",
+                "hello",
+                "英语",
+                "简体中文",
+                setting,
+            )
+            .await
+            .unwrap();
+            let payload = server.join().unwrap();
+            assert!(payload.get("thinking").is_none());
+            assert_eq!(
+                payload.get("reasoning_effort").map(|x| x.as_str().unwrap()),
+                effort
+            );
         }
     }
     #[tokio::test]

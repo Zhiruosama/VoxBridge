@@ -219,6 +219,7 @@
   "快捷语音模型": "Speech model",
   "快捷音色": "Voice",
   "思考模式": "Thinking mode",
+  "关闭推理可减少实时字幕的等待。开启时使用中等推理强度。": "Turning off reasoning can reduce caption delays. Turning it on uses medium reasoning effort.",
   "恢复默认": "Reset to defaults",
   "悬浮字幕": "Floating captions",
   "悬浮字幕初始化失败，请重启应用。": "Could not initialize floating captions. Restart the app.",
