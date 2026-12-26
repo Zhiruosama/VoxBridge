@@ -220,6 +220,30 @@ fn short_english_replies_do_not_exempt_other_text_from_validation() {
 }
 
 #[tokio::test]
+async fn repeated_call_controls_share_success_but_not_failed_requests() {
+    let (url, server) = sequence(vec!["", "", "能听到我吗？"]);
+    let profile = serde_json::from_value(serde_json::json!({
+        "id":"fixture","stage":"translation","adapter":"openai_chat_completions",
+        "baseUrl":url.as_str().strip_suffix("/chat/completions").unwrap(),"modelId":"test"
+    }))
+    .unwrap();
+    let registry = Requests::default();
+    let session = registry
+        .reserve_listening(profile, "caption-cache", "fixture".into())
+        .unwrap();
+    let token = CancellationToken::new();
+    let translate = || session.translate("Can you hear me?", "英语", "简体中文", &token);
+    assert!(translate().await.is_err());
+    let (a, b) = tokio::join!(translate(), translate());
+    for result in [a, b, translate().await] {
+        assert_eq!(result.unwrap(), "能听到我吗？");
+    }
+    token.cancel();
+    assert!(translate().await.is_err());
+    assert_eq!(server.join().unwrap().len(), 3);
+}
+
+#[tokio::test]
 async fn accepts_an_english_interjection_without_a_second_request() {
     let (url, server) = sequence(vec!["Huh?"]);
     let result = request_translation(

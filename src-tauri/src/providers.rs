@@ -1,3 +1,4 @@
+mod cache;
 mod context;
 mod prosody;
 mod replies;
@@ -96,6 +97,7 @@ fn endpoint(base: &str) -> Result<url::Url, String> {
 }
 
 pub(crate) struct TranslationSession<'a> {
+    replies: cache::ReplyCache,
     requests: &'a Requests,
     id: String,
     pub(crate) token: CancellationToken,
@@ -165,6 +167,7 @@ impl Requests {
         let url = endpoint(&profile.base_url)?;
         let token = self.0.lock().map_err(|_| "翻译状态不可用。")?.begin(id)?;
         Ok(TranslationSession {
+            replies: cache::ReplyCache::default(),
             requests: self,
             id: id.into(),
             token,
@@ -216,17 +219,47 @@ impl TranslationSession<'_> {
                 if let Some(reply) = self.local_reply(text, source, target, context) {
                     return Ok(reply);
                 }
-                for attempt in 0..=2 {
-                    match request_translation_mode(self.url.clone(), self.key.clone(), &self.model, text, source, target, self.thinking, context, self.translation_prompt.as_deref(), None, &self.nicknames, TRANSLATION_TIMEOUT).await {
-                        Err(error) if attempt < 2 && crate::recovery::transient(&error) => {
-                            tokio::time::sleep(Duration::from_secs(1 << attempt)).await;
-                        },
-                        result => return result,
-                    }
+                let fetch = || self.fetch_caption(text, source, target, context);
+                if cache::is_fixed_phrase(text,source,target) && self.plain_caption(text) {
+                    let slot = self.replies.slot(text, source, target, context.mode);
+                    return slot.get_or_try_init(fetch).await.cloned();
                 }
-                unreachable!()
+                fetch().await
             } => result,
         }
+    }
+
+    async fn fetch_caption(
+        &self,
+        text: &str,
+        source: &str,
+        target: &str,
+        context: &TranslationContext,
+    ) -> Result<String, String> {
+        for attempt in 0..=2 {
+            match request_translation_mode(
+                self.url.clone(),
+                self.key.clone(),
+                &self.model,
+                text,
+                source,
+                target,
+                self.thinking,
+                context,
+                self.translation_prompt.as_deref(),
+                None,
+                &self.nicknames,
+                TRANSLATION_TIMEOUT,
+            )
+            .await
+            {
+                Err(error) if attempt < 2 && crate::recovery::transient(&error) => {
+                    tokio::time::sleep(Duration::from_secs(1 << attempt)).await;
+                }
+                result => return result,
+            }
+        }
+        unreachable!()
     }
 }
 

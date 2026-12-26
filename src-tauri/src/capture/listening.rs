@@ -533,7 +533,20 @@ mod tests {
             tokio::time::advance(Duration::from_secs(2)).await;
             tokio::time::resume();
         }
-        let (asr_url, asr_server) = http_responses("Good morning", 6);
+        // Each simulated turn needs its own provider request. Identical greetings
+        // intentionally share the same in-flight translation within a session.
+        let (asr_url, asr_server) = http_replies(
+            [
+                "First line.",
+                "Second line.",
+                "Third line.",
+                "Fourth line.",
+                "Fifth line.",
+                "Sixth line.",
+            ]
+            .map(|text| (200, text))
+            .to_vec(),
+        );
         let (first, pending) = oneshot::channel();
         let replies = ["第一句", "第二句", "第三句", "第四句", "第五句", "第六句"];
         let (url, server) =

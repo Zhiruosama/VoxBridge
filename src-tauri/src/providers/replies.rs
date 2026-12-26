@@ -39,7 +39,7 @@ impl TranslationSession<'_> {
 
     // Only listening captions use the shortcut. Probes, typed translations
     // and voice plans must still exercise the configured provider.
-    fn plain_caption(&self, text: &str) -> bool {
+    pub(super) fn plain_caption(&self, text: &str) -> bool {
         translation_style(self.translation_prompt.as_deref())
             .is_ok_and(|prompt| prompt.lines().eq(DEFAULT_TRANSLATION_PROMPT.trim().lines()))
             && matching_nicknames(&self.nicknames, text).is_empty()
