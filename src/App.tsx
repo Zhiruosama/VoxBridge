@@ -534,6 +534,11 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     };
   }, []);
   overlayActionsRef.current = (request) => {
+    if (request.action === 'discard') {
+      setOverlayDraft('');
+      setOverlayVoiceError('');
+      return;
+    }
     if (request.action === 'subtitleContent') {
       const content = request.bilingual ? 'bilingual' : 'translation';
       try {
@@ -610,9 +615,6 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
         return;
       }
       void beginVoice('overlay');
-    } else if (request.action === 'discard') {
-      setOverlayDraft('');
-      setOverlayVoiceError('');
     }
   };
   useEffect(() => {

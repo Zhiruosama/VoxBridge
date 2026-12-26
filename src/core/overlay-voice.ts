@@ -32,6 +32,15 @@ export const overlayVoiceLabels: Record<OverlayVoiceState['phase'], string> = {
   stopping: '停止中…',
 };
 
+export function shouldReviewOverlayDraft(
+  voice: Pick<OverlayVoiceState, 'draft' | 'mode' | 'error'>,
+  previous: string,
+  sent: string | null,
+) {
+  if (!voice.draft.trim() || sent === voice.draft) return false;
+  return (voice.mode === 'dictate' && previous !== voice.draft) || !!voice.error;
+}
+
 // A delayed send acknowledgement must not replace the user's next message.
 export function reconcileOverlayDraft(
   local: string,

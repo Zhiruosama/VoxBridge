@@ -3,13 +3,14 @@ import SendQueueControls from './SendQueueControls';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { listen } from '@tauri-apps/api/event';
-import { ArrowUp, Keyboard, LoaderCircle, Mic, Pause, Play, Square, X } from 'lucide-react';
+import { ArrowUp, Keyboard, LoaderCircle, Mic, Pause, Play, Square, Trash2, X } from 'lucide-react';
 import { overlayVoiceAction, readOverlayVoice, setOverlayTextInput } from '../bridge';
 import {
   newerOverlayVoice,
   overlayVoiceDefaults,
   overlayVoiceLabels,
   reconcileOverlayDraft,
+  shouldReviewOverlayDraft,
   restoreOverlayDraft,
   acknowledgeOverlayDraft,
 } from '../core/overlay-voice';
@@ -44,11 +45,13 @@ export default function OverlayVoiceControls({
     remoteDraftRef.current = voice.draft;
     // Preserve a new local edit when the main window clears the completed message.
     const sent = sentRef.current;
-    setDraft((current) => reconcileOverlayDraft(current, previous, voice.draft, sent));
+    if (shouldReviewOverlayDraft(voice, previous, sent)) setTextOpen(true);
+    if (voice.draft !== previous)
+      setDraft((current) => reconcileOverlayDraft(current, previous, voice.draft, sent));
     if (!voice.draft && previous === sent) {
       sentRef.current = null;
     }
-  }, [voice.draft]);
+  }, [voice.draft, voice.mode, voice.error]);
   function restoreSubmitted() {
     const submitted = submittedRef.current;
     if (submitted)
@@ -145,6 +148,11 @@ export default function OverlayVoiceControls({
       setRequesting(false);
     }
   }
+  function editDraft(value: string) {
+    draftRevision.current++;
+    setDraft(value);
+    if (!value.trim() && voice.draft.trim()) void request({ action: 'discard' });
+  }
   const idle = voice.phase === 'idle';
   const activeSpeech = voice.queue.items.find((item) => item.active);
   const playbackPaused = voice.phase === 'playbackPaused';
@@ -177,10 +185,7 @@ export default function OverlayVoiceControls({
                   setError('无法准备悬浮窗输入法，请收起输入框后重试。'),
                 )
               }
-              onChange={(event) => {
-                draftRevision.current++;
-                setDraft(event.target.value);
-              }}
+              onChange={(event) => editDraft(event.target.value)}
               onKeyDown={(event) => {
                 // AppKit can move this WKWebView between panels while composing.
                 // A cached compositionstart flag can then outlive compositionend.
@@ -251,6 +256,18 @@ export default function OverlayVoiceControls({
         )}
         {showDraft && (
           <>
+            {(draft.trim() || voice.draft.trim()) && (
+              <button
+                type="button"
+                className="overlay-voice-cancel"
+                title={t('丢弃草稿以重新录音')}
+                aria-label={t('丢弃草稿以重新录音')}
+                disabled={requesting || sending || capturing}
+                onClick={() => editDraft('')}
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
             {length > 1800 && <span className="overlay-voice-count">{length}/2000</span>}
             <button
               type="button"

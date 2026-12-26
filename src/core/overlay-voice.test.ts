@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import {
   newerOverlayVoice,
   overlayVoiceDefaults,
+  shouldReviewOverlayDraft,
   reconcileOverlayDraft,
   restoreOverlayDraft,
   acknowledgeOverlayDraft,
@@ -41,4 +42,16 @@ it('clears only an accepted submission and preserves edits made while awaiting a
     expect(acknowledgeOverlayDraft('第二条', 3, submitted, accepted)).toBe('第二条');
     expect(acknowledgeOverlayDraft('', 4, submitted, accepted)).toBe('');
   }
+});
+
+it('reveals a recording for review, respecting collapse and successful direct sends', () => {
+  const voice = { ...overlayVoiceDefaults, draft: 'recorded' };
+  expect(shouldReviewOverlayDraft(voice, '', null)).toBe(true);
+  expect(shouldReviewOverlayDraft(voice, voice.draft, null)).toBe(false);
+  expect(shouldReviewOverlayDraft(voice, '', voice.draft)).toBe(false);
+  expect(shouldReviewOverlayDraft({ ...voice, mode: 'send' }, '', null)).toBe(false);
+  expect(
+    shouldReviewOverlayDraft({ ...voice, mode: 'send', error: 'failed' }, voice.draft, null),
+  ).toBe(true);
+  expect(reconcileOverlayDraft('', voice.draft, '', null)).toBe('');
 });
