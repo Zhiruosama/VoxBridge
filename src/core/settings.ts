@@ -430,26 +430,38 @@ export function saveSettings(settings: Settings) {
 export function writeSettingsWithRollback(settings: Settings) {
   const next = JSON.stringify(parseSettings(settings));
   const previous = localStorage.getItem(storageKey);
-  const backup = localStorage.getItem(backupKey);
+  let recoveryKey = backupKey;
   if (previous && previous !== next) {
-    let valid = false;
     try {
       parseSettings(JSON.parse(previous));
-      valid = true;
     } catch {
       // Keep unreadable data separately instead of replacing the last good backup.
+      recoveryKey = `${storageKey}.unreadable`;
     }
-    localStorage.setItem(valid ? backupKey : `${storageKey}.unreadable`, previous);
-  } else if (!previous) {
-    localStorage.setItem(backupKey, next);
   }
-  // If the backup cannot be written, leave the current settings untouched.
-  localStorage.setItem(storageKey, next);
+  const recovery = localStorage.getItem(recoveryKey);
+  const restoreRecovery = () => {
+    if (previous === next) return;
+    if (recovery === null) localStorage.removeItem(recoveryKey);
+    else localStorage.setItem(recoveryKey, recovery);
+  };
+  // The fallback is read on startup even if no primary record exists. Both
+  // writes need to succeed before a new profile can become recoverable.
+  if (previous !== next) localStorage.setItem(recoveryKey, previous || next);
+  try {
+    localStorage.setItem(storageKey, next);
+  } catch (error) {
+    try {
+      restoreRecovery();
+    } catch {
+      throw new Error('未能还原全部设置，请重新打开应用并检查配置和快捷键。');
+    }
+    throw error;
+  }
   return () => {
     if (localStorage.getItem(storageKey) !== next) throw new Error('设置已变更。');
     if (previous === null) localStorage.removeItem(storageKey);
     else localStorage.setItem(storageKey, previous);
-    if (backup === null) localStorage.removeItem(backupKey);
-    else localStorage.setItem(backupKey, backup);
+    restoreRecovery();
   };
 }

@@ -58,3 +58,32 @@ it('leaves no new settings or fallback after the first credential write fails', 
   ).rejects.toThrow('failed');
   expect(memory.size).toBe(0);
 });
+
+it.each(['first save', 'backup only', 'current and backup', 'unreadable current'])(
+  'restores recovery data when the primary write fails (%s)',
+  async (state) => {
+    const key = 'voxbridge.settings.v1';
+    if (state !== 'first save') saveSettings(defaults);
+    if (state === 'backup only') memory.delete(key);
+    if (state === 'current and backup') saveSettings({ ...defaults, targetLanguage: '日语' });
+    if (state === 'unreadable current') {
+      memory.set(key, '{broken');
+      memory.set(`${key}.unreadable`, '{older');
+    }
+    const before = new Map(memory);
+    const previous = loadSettings();
+    const draft = structuredClone(previous);
+    profileFor(draft, 'translation').baseUrl = 'https://unsaved.example/v1';
+    const credential = vi.fn(async () => {});
+    localStorage.setItem = (name, value) => {
+      if (name === key) throw new Error('quota');
+      memory.set(name, value);
+    };
+    await expect(commitSettings(previous, draft, async () => {}, credential)).rejects.toThrow(
+      'quota',
+    );
+    expect(credential).not.toHaveBeenCalled();
+    expect(loadSettings()).toEqual(previous);
+    expect(memory).toEqual(before);
+  },
+);
