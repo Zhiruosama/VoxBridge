@@ -124,6 +124,7 @@ import {
   translateSpeech,
 } from './bridge';
 
+import { mergeQuickChanges, textToolSettings } from './core/settings-draft';
 import { captureSourceKey, captureSourceLabel } from './core/capture-sources';
 import {
   defaultSendVolume,
@@ -170,9 +171,9 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
       /* Reading can still work in restricted storage. */
     }
   }, []);
-  const [settings, setSettings] = useState<Settings>(initial.settings);
-  useEffect(() => setUiLanguage(settings.uiLanguage), [settings.uiLanguage]);
-  const [savedSettings, setSavedSettings] = useState<Settings>(initial.settings);
+  const [draft, setDraftSettings] = useState<Settings>(initial.settings);
+  useEffect(() => setUiLanguage(draft.uiLanguage), [draft.uiLanguage]);
+  const [settings, setSavedSettings] = useState<Settings>(initial.settings);
   const [page, setPage] = useState<Page>('workspace');
   const [textTranslation] = useState(
     () =>
@@ -183,7 +184,8 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
       ),
   );
   useEffect(() => () => textTranslation.cancel(), [textTranslation]);
-  const textTools = useTextTools(textTranslation, settings, () => setPage('text'));
+  const textSettings = useMemo(() => textToolSettings(settings, draft), [settings, draft]);
+  const textTools = useTextTools(textTranslation, textSettings, () => setPage('text'));
   useEffect(() => {
     recordDiagnostic({ operation: 'frontend', kind: 'state', phase: `page_${page}` });
   }, [page]);
@@ -300,8 +302,8 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     };
   }, [notify]);
   useEffect(() => {
-    appUpdates.setAutomatic(savedSettings.automaticUpdates);
-  }, [savedSettings.automaticUpdates]);
+    appUpdates.setAutomatic(settings.automaticUpdates);
+  }, [settings.automaticUpdates]);
   const [sendQueue] = useState(
     () =>
       new SendQueue({
@@ -376,7 +378,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
           ? '请先完成或取消发送队列中的任务，再更新。'
           : textTranslation.getSnapshot().busy
             ? '文本翻译正在进行，请完成或取消后再更新。'
-            : unsavedKey || JSON.stringify(settings) !== JSON.stringify(savedSettings)
+            : unsavedKey || JSON.stringify(draft) !== JSON.stringify(settings)
               ? '设置尚未保存，请保存或放弃更改后再更新。'
               : false;
   prepareUpdate.current = () => {
@@ -395,10 +397,10 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
   const composingRef = useRef(false);
   const captionView = useMemo(
     () => ({
-      lines: workspaceCaptions(session.segments, settings.captionColors),
-      layout: settings.captionLayout,
+      lines: workspaceCaptions(session.segments, draft.captionColors),
+      layout: draft.captionLayout,
     }),
-    [session.segments, settings.captionColors, settings.captionLayout],
+    [session.segments, draft.captionColors, draft.captionLayout],
   );
   const reading = useReadingFollow<HTMLDivElement>(
     captionView,
@@ -452,11 +454,11 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
       overlaySnapshot(
         session,
         listenPhase,
-        settings.subtitle,
+        draft.subtitle,
         version,
-        settings.captionColors,
-        settings.uiLanguage,
-        settings.captionLayout,
+        draft.captionColors,
+        draft.uiLanguage,
+        draft.captionLayout,
       ),
     ).catch(() => {
       if (!disposed) setOverlayError('悬浮字幕同步失败，请返回主窗口测试。');
@@ -467,10 +469,10 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
   }, [
     session,
     listenPhase,
-    settings.subtitle,
-    settings.captionColors,
-    settings.uiLanguage,
-    settings.captionLayout,
+    draft.subtitle,
+    draft.captionColors,
+    draft.uiLanguage,
+    draft.captionLayout,
     overlayReady,
   ]);
   useEffect(() => {
@@ -532,12 +534,12 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
       try {
         // Persist only this preference; unrelated settings drafts remain unsaved.
         const saved: Settings = {
-          ...savedSettings,
-          subtitle: { ...savedSettings.subtitle, content },
+          ...settings,
+          subtitle: { ...settings.subtitle, content },
         };
         saveSettings(saved);
         setSavedSettings(saved);
-        setSettings((current) => ({ ...current, subtitle: { ...current.subtitle, content } }));
+        setDraftSettings((current) => ({ ...current, subtitle: { ...current.subtitle, content } }));
       } catch (error) {
         notify(t('保存失败：{0}', String(error)));
       }
@@ -633,13 +635,13 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
   }, [notify]);
   const macFrame =
     desktop && (runtime ? runtime.platform === 'macos' : /Mac/.test(navigator.platform));
-  useTheme(settings.theme, macFrame);
+  useTheme(draft.theme, macFrame);
   useEffect(() => {
     if (!runtime || !['macos', 'windows'].includes(runtime.platform)) return;
-    void setMainCloseBehavior(savedSettings.mainWindowCloseBehavior).catch(() =>
+    void setMainCloseBehavior(settings.mainWindowCloseBehavior).catch(() =>
       notify(t('无法应用窗口关闭设置，请重试。')),
     );
-  }, [runtime?.platform, savedSettings.mainWindowCloseBehavior, notify]);
+  }, [runtime?.platform, settings.mainWindowCloseBehavior, notify]);
   useEffect(() => {
     if (!desktop || runtime?.platform !== 'windows') return;
     let active = true;
@@ -656,7 +658,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
             audio: migrateLegacyOutputRouting(current.audio, devices),
           }));
         }
-        setSettings((current) => {
+        setDraftSettings((current) => {
           const audio = migrateLegacyOutputRouting(current.audio, devices);
           return audio === current.audio ? current : { ...current, audio };
         });
@@ -822,10 +824,12 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     }
   }
 
-  function persist(next: Settings, silent = false) {
+  function persist(next: Settings, silent = false, fromPanel = false) {
     try {
       saveSettings(next);
-      setSettings(next);
+      setDraftSettings((current) =>
+        fromPanel ? next : mergeQuickChanges(current, settings, next),
+      );
       setSavedSettings(next);
       recordDiagnostic({ operation: 'frontend', kind: 'state', phase: 'settings_saved' });
       if (!silent) notify('已保存');
@@ -842,21 +846,21 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     }
   }
   async function savePanelSettings(next: Settings) {
-    const previous = savedSettings.composer.playbackShortcut ?? '';
+    const previous = settings.composer.playbackShortcut ?? '';
     const shortcut = next.composer.playbackShortcut?.trim() ?? '';
     if (shortcut !== previous) await configurePlaybackShortcut(shortcut);
     const composer = { ...next.composer };
     if (shortcut) composer.playbackShortcut = shortcut;
     else delete composer.playbackShortcut;
-    if (!persist({ ...next, composer }) && shortcut !== previous)
+    if (!persist({ ...next, composer }, false, true) && shortcut !== previous)
       await configurePlaybackShortcut(previous);
   }
   function persistAutomaticUpdates(enabled: boolean) {
     try {
-      const next = { ...savedSettings, automaticUpdates: enabled };
+      const next = { ...settings, automaticUpdates: enabled };
       saveSettings(next);
       setSavedSettings(next);
-      setSettings((current) => ({ ...current, automaticUpdates: enabled }));
+      setDraftSettings((current) => ({ ...current, automaticUpdates: enabled }));
     } catch (error) {
       notify(t('保存失败：{0}', String(error)));
     }
@@ -1371,9 +1375,9 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
                 focusSection={settingsFocus}
                 onBusyChange={setSettingsBusy}
                 onUnsavedKeyChange={setUnsavedKey}
-                settings={settings}
-                savedSettings={savedSettings}
-                onDraftChange={setSettings}
+                settings={draft}
+                savedSettings={settings}
+                onDraftChange={setDraftSettings}
                 onAutomaticUpdatesChange={persistAutomaticUpdates}
                 onSave={savePanelSettings}
                 notify={notify}
@@ -1457,15 +1461,15 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
                     data-selection-scope
                     style={
                       {
-                        '--caption-spacing': `${settings.captionSpacing}px`,
-                        '--caption-font-size': `${settings.captionFontSize}px`,
-                        '--caption-source-font-size': `${(settings.captionFontSize * 14) / 17}px`,
+                        '--caption-spacing': `${draft.captionSpacing}px`,
+                        '--caption-font-size': `${draft.captionFontSize}px`,
+                        '--caption-source-font-size': `${(draft.captionFontSize * 14) / 17}px`,
                       } as CSSProperties
                     }
                   >
                     <CaptionFeed
                       lines={captionView.lines}
-                      layout={settings.captionLayout}
+                      layout={draft.captionLayout}
                       scope="workspace"
                     />
                   </div>
