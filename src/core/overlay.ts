@@ -39,6 +39,17 @@ export function parseSubtitleAppearance(value: unknown): SubtitleAppearance {
   };
 }
 
+/** Count Unicode code points for the native budget without rebuilding ordinary caption text. */
+function boundedText(value: string) {
+  if (value.length <= 6000 && !/[\ud800-\udbff]/.test(value)) {
+    return { text: value, cost: value.length };
+  }
+  const points = Array.from(value);
+  return points.length > 6000
+    ? { text: points.slice(0, 6000).join(''), cost: 6000 }
+    : { text: value, cost: points.length };
+}
+
 export function overlaySnapshot(
   session: Session,
   phase: OverlaySnapshot['phase'],
@@ -53,18 +64,16 @@ export function overlaySnapshot(
   // Always send a complete bounded snapshot: dropped events and reopening need no delta replay.
   const lines: OverlaySnapshot['lines'] = [];
   let budget = overlayCharacterBudget;
-  for (const segment of session.segments
-    .slice(parsed.mode === 'compact' ? -3 : -overlayHistoryLimit)
-    .reverse()) {
-    const source = Array.from(segment.source).slice(0, 6000).join('');
+  const limit = parsed.mode === 'compact' ? 3 : overlayHistoryLimit;
+  for (let index = session.segments.length - 1; index >= 0 && lines.length < limit; index--) {
+    const segment = session.segments[index];
+    const source = boundedText(segment.source);
     const translation =
-      segment.translation === undefined
-        ? undefined
-        : Array.from(segment.translation).slice(0, 6000).join('');
-    const cost = Array.from(source).length + Array.from(translation ?? '').length;
+      segment.translation === undefined ? undefined : boundedText(segment.translation);
+    const cost = source.cost + (translation?.cost ?? 0);
     if (cost > budget) break;
     budget -= cost;
-    lines.unshift({
+    lines.push({
       segmentId: segment.id,
       paragraphId: segment.paragraphId,
       speaker: segment.speaker,
@@ -74,13 +83,25 @@ export function overlaySnapshot(
           : parsed.textColor,
       revision: segment.revision,
       final: segment.final,
-      translationState: translation ? 'ready' : segment.translationError ? 'failed' : 'pending',
-      source,
-      translation,
+      translationState: translation?.text
+        ? 'ready'
+        : segment.translationError
+          ? 'failed'
+          : 'pending',
+      source: source.text,
+      translation: translation?.text,
       time: segment.time.slice(0, 32),
     });
   }
-  return { uiLanguage, version, sessionId: session.id, phase, ...parsed, captionLayout, lines };
+  return {
+    uiLanguage,
+    version,
+    sessionId: session.id,
+    phase,
+    ...parsed,
+    captionLayout,
+    lines: lines.reverse(),
+  };
 }
 
 export function newerOverlay(current: OverlaySnapshot, next: OverlaySnapshot): OverlaySnapshot {

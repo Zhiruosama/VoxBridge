@@ -73,6 +73,47 @@ describe('subtitle overlay', () => {
     expect(Array.from(snapshot.lines[0].translation!)).toHaveLength(6000);
     expect(snapshot.phase).toBe('idle');
   });
+  it('preserves exact code point boundaries, empty translations and chronological order', () => {
+    const source = '字'.repeat(5999) + '😀';
+    const snapshot = overlaySnapshot(
+      {
+        id: 'demo',
+        segments: [
+          {
+            id: 'a',
+            revision: 1,
+            final: true,
+            source: source + '末',
+            translation: '',
+            time: '00:00:00',
+          },
+          {
+            id: 'b',
+            revision: 1,
+            final: true,
+            source,
+            translation: '😀'.repeat(6000),
+            time: '00:00:01',
+          },
+        ],
+      },
+      'running',
+      subtitleDefaults,
+      1,
+    );
+    expect(snapshot.lines[0]).toMatchObject({
+      segmentId: 'a',
+      source,
+      translation: '',
+      translationState: 'pending',
+    });
+    expect(snapshot.lines[1]).toMatchObject({
+      segmentId: 'b',
+      source,
+      translation: '😀'.repeat(6000),
+      translationState: 'ready',
+    });
+  });
   it('initial snapshot fetch cannot overwrite a newer event or restore stopped session', () => {
     const older = overlaySnapshot({ id: 'old', segments: [] }, 'running', subtitleDefaults, 1);
     const stopped = overlaySnapshot({ id: null, segments: [] }, 'idle', subtitleDefaults, 2);
