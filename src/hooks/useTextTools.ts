@@ -9,7 +9,7 @@ import {
   publishTextOverlay,
   showTextOverlay,
 } from '../bridge';
-import { ClipboardWatcher } from '../core/clipboard-watch';
+import { ClipboardWatcher, type ClipboardSample } from '../core/clipboard-watch';
 import {
   exceedsTextTranslationLimit,
   textTranslationLimitError,
@@ -38,7 +38,8 @@ export function useTextTools(
   const [watcher] = useState(
     () =>
       new ClipboardWatcher({
-        read: () => invoke<string | null>('read_clipboard_for_translation'),
+        read: (previousSequence) =>
+          invoke<ClipboardSample | null>('read_clipboard_for_translation', { previousSequence }),
         onStatus: setMessage,
         onText: (text) => {
           clearTimeout(pending.current);

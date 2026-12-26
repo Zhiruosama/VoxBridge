@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ClipboardWatcher } from './clipboard-watch';
+import { ClipboardWatcher, type ClipboardSample } from './clipboard-watch';
 function fixture() {
   let text: string | null = 'existing clipboard';
-  const read = vi.fn(async () => text);
+  let sequence = 1;
+  const read = vi.fn(
+    async (_previousSequence: number | null): Promise<ClipboardSample | null> =>
+      text === null ? null : { text, sequence },
+  );
   const onText = vi.fn();
   const onStatus = vi.fn();
   const watcher = new ClipboardWatcher({ read, onText, onStatus });
@@ -13,6 +17,7 @@ function fixture() {
     onStatus,
     copy: (value: string | null) => {
       text = value;
+      sequence++;
     },
   };
 }
@@ -88,10 +93,10 @@ describe('explicit clipboard watching', () => {
   });
   it('never overlaps slow reads and discards a late read after stop', async () => {
     const f = fixture();
-    let finish!: (text: string) => void;
+    let finish!: (sample: ClipboardSample) => void;
     f.read.mockImplementationOnce(
       () =>
-        new Promise<string>((resolve) => {
+        new Promise<ClipboardSample>((resolve) => {
           finish = resolve;
         }),
     );
@@ -99,21 +104,53 @@ describe('explicit clipboard watching', () => {
     await tick(3000);
     expect(f.read).toHaveBeenCalledOnce();
     f.watcher.stop();
-    finish('private late text');
+    finish({ text: 'private late text', sequence: 1 });
     await tick(3000);
     expect(f.onText).not.toHaveBeenCalled();
     expect(f.onStatus).not.toHaveBeenCalled();
     expect(f.read).toHaveBeenCalledOnce();
   });
-  it('recovers from a nontext or unavailable clipboard without logging its content', async () => {
+  it('keeps the baseline across IPC failures and does not expose native errors', async () => {
     const f = fixture();
     f.read.mockRejectedValueOnce(new Error('private native error'));
     f.watcher.start();
     await tick(0);
     expect(f.onStatus.mock.calls[0][0]).not.toContain('private');
-    f.copy('Readable text');
     await tick();
+    expect(f.onText).not.toHaveBeenCalled();
+    f.copy('Readable text');
+    await tick(1500);
+    expect(f.onText).toHaveBeenCalledOnce();
     expect(f.onText).toHaveBeenCalledWith('Readable text');
     f.watcher.stop();
+  });
+  it('uses a changed sequence to recognize a new copy during a busy initial read', async () => {
+    const f = fixture();
+    f.read.mockResolvedValueOnce({ text: null, sequence: 1 });
+    f.watcher.start();
+    await tick(0);
+    f.copy('copied during recovery');
+    await tick(1500);
+    expect(f.onText.mock.calls).toEqual([['copied during recovery']]);
+    expect(f.read.mock.calls.at(-1)).toEqual([2]);
+  });
+  it('suppresses old text after repeated read failures, including after a restart', async () => {
+    const f = fixture();
+    for (const sequence of [1, null]) {
+      f.read.mockResolvedValueOnce({ text: null, sequence }).mockRejectedValueOnce(Error('busy'));
+      f.watcher.start();
+      await tick(1500);
+      expect(f.onText).not.toHaveBeenCalled();
+      f.watcher.stop();
+    }
+  });
+  it('treats a non-text clipboard as an established baseline', async () => {
+    const f = fixture();
+    f.copy('');
+    f.watcher.start();
+    await tick(0);
+    f.copy('first text');
+    await tick(1000);
+    expect(f.onText.mock.calls).toEqual([['first text']]);
   });
 });

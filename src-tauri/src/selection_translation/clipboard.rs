@@ -21,19 +21,30 @@ const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
 const COPY_TIMEOUT: Duration = Duration::from_millis(500);
 
 pub(super) fn read_for_watcher(
+    previous_sequence: Option<i64>,
     read: impl FnOnce() -> Result<String, String>,
-) -> Result<Option<String>, String> {
-    let Ok(mut ignored) = CLIPBOARD.try_lock() else {
-        return Ok(None);
-    };
+) -> Option<super::ClipboardSample> {
+    let mut ignored = CLIPBOARD.try_lock().ok()?;
+    let board = NSPasteboard::generalPasteboard();
     if ignored.is_some() {
-        let count = NSPasteboard::generalPasteboard().changeCount();
+        let count = board.changeCount();
         if *ignored == Some(count) {
-            return Ok(None);
+            return None;
         }
         *ignored = None;
     }
-    read().map(Some)
+    super::sample_clipboard(
+        previous_sequence,
+        || Some(board.changeCount() as i64),
+        || {
+            board.types().is_none_or(|types| {
+                types
+                    .iter()
+                    .any(|kind| &*kind == unsafe { NSPasteboardTypeString })
+            })
+        },
+        read,
+    )
 }
 
 type Item = Retained<ProtocolObject<dyn NSPasteboardWriting>>;

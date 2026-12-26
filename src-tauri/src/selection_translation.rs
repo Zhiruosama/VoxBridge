@@ -120,10 +120,40 @@ pub(crate) fn selection_translation_access(
     }
 }
 
+#[derive(serde::Serialize)]
+pub(crate) struct ClipboardSample {
+    sequence: Option<i64>,
+    // Empty text establishes a non-text baseline. None means reading failed.
+    text: Option<String>,
+}
+
+fn sample_clipboard(
+    previous_sequence: Option<i64>,
+    sequence: impl Fn() -> Option<i64>,
+    has_text: impl FnOnce() -> bool,
+    read: impl FnOnce() -> Result<String, String>,
+) -> Option<ClipboardSample> {
+    let before = sequence();
+    if before.is_some() && previous_sequence == before {
+        return None;
+    }
+    let text = if has_text() {
+        read().ok()
+    } else {
+        Some(String::new())
+    };
+    // A write raced the read. Keep the initial sequence and try again.
+    Some(ClipboardSample {
+        sequence: before,
+        text: if before == sequence() { text } else { None },
+    })
+}
+
 #[tauri::command]
 pub(crate) async fn read_clipboard_for_translation(
     window: tauri::WebviewWindow,
-) -> Result<Option<String>, String> {
+    previous_sequence: Option<i64>,
+) -> Result<Option<ClipboardSample>, String> {
     use tauri_plugin_clipboard_manager::ClipboardExt;
     if window.label() != "main" {
         return Err("此操作仅限主窗口。".into());
@@ -135,7 +165,56 @@ pub(crate) async fn read_clipboard_for_translation(
             .map_err(|error| error.to_string())
     };
     #[cfg(target_os = "macos")]
-    return clipboard::read_for_watcher(read);
-    #[cfg(not(target_os = "macos"))]
-    read().map(Some)
+    return Ok(clipboard::read_for_watcher(previous_sequence, read));
+    #[cfg(target_os = "windows")]
+    {
+        use ::windows::Win32::System::{
+            DataExchange::{GetClipboardSequenceNumber, IsClipboardFormatAvailable},
+            Ole::CF_UNICODETEXT,
+        };
+        return Ok(sample_clipboard(
+            previous_sequence,
+            || {
+                let n = unsafe { GetClipboardSequenceNumber() };
+                (n != 0).then_some(n.into())
+            },
+            || unsafe { IsClipboardFormatAvailable(CF_UNICODETEXT.0.into()).is_ok() },
+            read,
+        ));
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    Ok(sample_clipboard(previous_sequence, || None, || true, read))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sample_clipboard;
+    use std::cell::Cell;
+
+    #[test]
+    fn clipboard_samples_distinguish_unchanged_nontext_failed_and_racing_reads() {
+        let version = Cell::new(7);
+        let sequence = || Some(version.get());
+        assert!(sample_clipboard(Some(7), sequence, || panic!(), || panic!()).is_none());
+        let empty = sample_clipboard(None, sequence, || false, || panic!()).unwrap();
+        assert_eq!(empty.text.as_deref(), Some(""));
+        let failed = sample_clipboard(None, sequence, || true, || Err("busy".into())).unwrap();
+        assert_eq!(failed.sequence, Some(7));
+        assert_eq!(failed.text, None);
+        let raced = sample_clipboard(
+            None,
+            sequence,
+            || true,
+            || {
+                version.set(8);
+                Ok("stale".into())
+            },
+        )
+        .unwrap();
+        assert_eq!(raced.sequence, Some(7));
+        assert_eq!(raced.text, None);
+        let new = sample_clipboard(Some(7), sequence, || true, || Ok("new".into())).unwrap();
+        assert_eq!(new.sequence, Some(8));
+        assert_eq!(new.text.as_deref(), Some("new"));
+    }
 }
