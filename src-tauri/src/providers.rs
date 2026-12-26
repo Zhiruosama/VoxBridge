@@ -720,6 +720,15 @@ pub(crate) fn is_invalid_translation(error: &str) -> bool {
             .is_some_and(|detail| detail.starts_with(' '))
 }
 
+fn is_english_interjection(text: &str) -> bool {
+    let word = text.trim_end_matches(['.', '!', '?', '…', '。', '！', '？']);
+    [
+        "yeah", "yep", "yup", "nah", "huh", "uh-huh", "uh huh", "mm-hmm",
+    ]
+    .iter()
+    .any(|reply| word.eq_ignore_ascii_case(reply))
+}
+
 fn valid_translation(source: &str, result: &str, target: &str) -> bool {
     if result.is_empty() || !has_translation_format(source, result) {
         return false;
@@ -727,6 +736,11 @@ fn valid_translation(source: &str, result: &str, target: &str) -> bool {
     // A domain is an identifier, not prose in the language guessed by an OS
     // recognizer. Preserve it before consulting platform-specific detection.
     if result == source && is_domain_identifier(source) {
+        return true;
+    }
+    // Short replies like "Huh?" and "Yep." can be classified as Finnish or
+    // Indonesian. Only trust a complete English interjection, never a prefix.
+    if target == "英语" && is_english_interjection(result) {
         return true;
     }
     // Short Japanese words can contain only kanji (e.g. 学校). Script-based

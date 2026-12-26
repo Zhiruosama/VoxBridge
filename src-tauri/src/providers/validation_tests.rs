@@ -207,6 +207,36 @@ fn rejects_translation_wrappers_and_preserves_real_utterances() {
     }
 }
 
+#[test]
+fn short_english_replies_do_not_exempt_other_text_from_validation() {
+    for reply in ["Huh?", "Yep.", "Uh-huh.", "YEAH!", "Mm-hmm…", "uh huh"] {
+        assert!(valid_translation("嗯？", reply, "英语"), "{reply}");
+    }
+    for reply in ["Huh? Das ist falsch.", "Translation: Yep.", "Yeps", "Ja."] {
+        assert!(!is_english_interjection(reply), "{reply}");
+    }
+    assert!(!valid_translation("啊？", "Translation: Huh?", "英语"));
+    assert!(!valid_translation("uh-huh", "Uh-huh.", "简体中文"));
+}
+
+#[tokio::test]
+async fn accepts_an_english_interjection_without_a_second_request() {
+    let (url, server) = sequence(vec!["Huh?"]);
+    let result = request_translation(
+        url,
+        "test-key".into(),
+        "test-model",
+        "啊？",
+        "简体中文",
+        "英语",
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(result, "Huh?");
+    assert_eq!(server.join().unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn retries_language_explanation_before_emitting_a_caption() {
     let (url, server) = sequence(vec![
