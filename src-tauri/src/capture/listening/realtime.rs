@@ -3,7 +3,6 @@ use crate::asr::realtime::Sentence;
 use tokio::sync::{mpsc, oneshot};
 mod chunks;
 mod metrics;
-mod translations;
 use tokio_util::sync::CancellationToken;
 
 fn capture_pcm(
@@ -209,7 +208,7 @@ async fn process_stream(
     skipped: &AtomicU64,
 ) -> Result<(), String> {
     let run_started = Instant::now();
-    let (final_tx, final_rx) = mpsc::channel::<translations::QueuedCaption>(32);
+    let (final_tx, final_rx) = mpsc::channel(translations::QUEUE_CAPACITY);
     let (source_tx, mut source_rx) = mpsc::channel(64);
     let recognized = async {
         let result = crate::asr::realtime::recognize_stream_with_language(
@@ -304,12 +303,7 @@ async fn process_stream(
                             translations::QueuedCaption::new(sentence, context).with_version(version),
                             |sentence| {
                                 skipped.fetch_add(1, Ordering::Relaxed);
-                                send(channel, ListeningEvent::TranslationError {
-                                    session_id: request.session_id.clone(),
-                                    generation: request.generation,
-                                    segment_id: segment_id(&request.session_id, request.generation, sentence.id),
-                                    revision: sentence.revision,
-                                })
+                                send(channel, translations::translation_error(request, &sentence))
                             },
                         )?;
                     }
@@ -338,66 +332,9 @@ async fn process_stream(
         result
     };
     let translated = async {
-        let result = translations::translate_chunks(
-            token,
-            final_rx,
-            |sentence, context| async move {
-                translation
-                    .translate_with_context(
-                        &sentence.text,
-                        &request.source_language,
-                        &request.target_language,
-                        token,
-                        &context,
-                    )
-                    .await
-            },
-            |sentence, text| {
-                let text = match text {
-                    Ok(text) => text,
-                    Err(_) => {
-                        return send(
-                            channel,
-                            ListeningEvent::TranslationError {
-                                session_id: request.session_id.clone(),
-                                generation: request.generation,
-                                segment_id: segment_id(
-                                    &request.session_id,
-                                    request.generation,
-                                    sentence.id,
-                                ),
-                                revision: sentence.revision,
-                            },
-                        )
-                    }
-                };
-                send(
-                    channel,
-                    ListeningEvent::Translation {
-                        session_id: request.session_id.clone(),
-                        generation: request.generation,
-                        segment_id: segment_id(
-                            &request.session_id,
-                            request.generation,
-                            sentence.id,
-                        ),
-                        revision: sentence.revision,
-                        source_text: None,
-                        text,
-                    },
-                )
-            },
-            |metrics| {
-                send(
-                    channel,
-                    ListeningEvent::TranslationMetrics {
-                        session_id: request.session_id.clone(),
-                        generation: request.generation,
-                        metrics,
-                    },
-                )
-            },
-        )
+        let result = translations::run(request, token, translation, final_rx, |event| {
+            send(channel, event)
+        })
         .await;
         token.cancel();
         result

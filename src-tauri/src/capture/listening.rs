@@ -19,6 +19,8 @@ mod http;
 mod realtime;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod recovery;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod translations;
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -161,84 +163,6 @@ fn send(
     event: ListeningEvent,
 ) -> Result<(), String> {
     channel.send(event).map_err(|_| "字幕界面已关闭。".into())
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-struct SegmentProcessor<'a> {
-    profile: &'a AsrProfile,
-    key: &'a str,
-    translation: &'a crate::providers::TranslationSession<'a>,
-    session_id: &'a str,
-    source: &'a str,
-    target: &'a str,
-    generation: u32,
-    offset_ms: u64,
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-impl SegmentProcessor<'_> {
-    async fn process(
-        &self,
-        segment: crate::audio_pipeline::AudioSegment,
-        history: &mut crate::providers::ContextWindow,
-        token: &tokio_util::sync::CancellationToken,
-        mut emit: impl FnMut(ListeningEvent) -> Result<(), String>,
-    ) -> Result<(), String> {
-        let recognized = crate::asr::recognize_with_language(
-            self.profile,
-            &segment.wav,
-            self.source,
-            self.key,
-            token,
-        )
-        .await?;
-        if recognized.text.trim().is_empty() || token.is_cancelled() {
-            return Ok(());
-        }
-        let segment_id = segment_id(self.session_id, self.generation, segment.sequence);
-        emit(ListeningEvent::Transcript {
-            session_id: self.session_id.into(),
-            generation: self.generation,
-            segment_id: segment_id.clone(),
-            revision: 1,
-            text: recognized.text.clone(),
-            r#final: true,
-            correction: false,
-            start_ms: self.offset_ms.saturating_add(segment.start_ms),
-            speaker_id: None,
-        })?;
-        let context = history.before(segment.sequence, segment.start_ms).resolve();
-        history.record(segment.sequence, segment.start_ms, &recognized.text);
-        let text = self
-            .translation
-            .translate_with_context(&recognized.text, self.source, self.target, token, &context)
-            .await;
-        let text = match text {
-            Ok(text) => text,
-            Err(_) => {
-                if !token.is_cancelled() {
-                    emit(ListeningEvent::TranslationError {
-                        session_id: self.session_id.into(),
-                        generation: self.generation,
-                        segment_id,
-                        revision: 1,
-                    })?;
-                }
-                return Ok(());
-            }
-        };
-        if !token.is_cancelled() {
-            emit(ListeningEvent::Translation {
-                session_id: self.session_id.into(),
-                generation: self.generation,
-                segment_id,
-                revision: 1,
-                text,
-                source_text: None,
-            })?;
-        }
-        Ok(())
-    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -435,6 +359,96 @@ mod tests {
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
+    fn http_request(
+        asr_profile: AsrProfile,
+        translation_profile: TranslationProfile,
+    ) -> ListeningRequest {
+        ListeningRequest {
+            source: CaptureSource {
+                pid: 999,
+                bundle_id: "fixture".into(),
+                name: String::new(),
+                app_scoped: false,
+            },
+            session_id: "session".into(),
+            asr_profile,
+            translation_profile,
+            source_language: "英语".into(),
+            target_language: "简体中文".into(),
+            subtitle_context_mode: SubtitleContextMode::default(),
+            generation: 0,
+            offset_ms: 0,
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    fn audio(sequence: u64) -> crate::audio_pipeline::AudioSegment {
+        crate::audio_pipeline::AudioSegment {
+            sequence,
+            start_ms: sequence * 2000,
+            wav: crate::audio_pipeline::encode_wav(&vec![1000; 3200]),
+        }
+    }
+
+    /// Feed one segment per completed translation to keep the scripted service replies ordered.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    async fn http_events(
+        request: &ListeningRequest,
+        key: &str,
+        translation: &crate::providers::TranslationSession<'_>,
+        token: &tokio_util::sync::CancellationToken,
+        segments: Vec<crate::audio_pipeline::AudioSegment>,
+    ) -> Vec<serde_json::Value> {
+        let (tx, rx) = tokio::sync::mpsc::channel(http::AUDIO_CAPACITY);
+        let (done, mut next) = tokio::sync::mpsc::channel(1);
+        let feed = async move {
+            for audio in segments {
+                if tx
+                    .send(QueuedSegment {
+                        audio,
+                        created: Instant::now(),
+                    })
+                    .await
+                    .is_err()
+                    || next.recv().await.is_none()
+                {
+                    break;
+                }
+            }
+        };
+        let events = std::cell::RefCell::new(Vec::new());
+        let skipped = AtomicU64::new(0);
+        let collect = &events;
+        let process = http::process_segments(
+            request,
+            key,
+            translation,
+            token,
+            rx,
+            &skipped,
+            move |event| {
+                if matches!(event, ListeningEvent::TranslationMetrics { .. }) {
+                    return Ok(());
+                }
+                if matches!(
+                    event,
+                    ListeningEvent::Translation { .. } | ListeningEvent::TranslationError { .. }
+                ) {
+                    done.try_send(()).unwrap();
+                }
+                collect
+                    .borrow_mut()
+                    .push(serde_json::to_value(event).unwrap());
+                Ok(())
+            },
+        );
+        let ((), result) = tokio::join!(feed, process);
+        result.unwrap();
+        assert_eq!(skipped.load(Ordering::Relaxed), 0);
+        events.into_inner()
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     fn http_response(text: &str) -> (String, std::thread::JoinHandle<serde_json::Value>) {
         http_responses(text, 1)
     }
@@ -450,6 +464,14 @@ mod tests {
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     fn http_replies(
         replies: Vec<(u16, &str)>,
+    ) -> (String, std::thread::JoinHandle<serde_json::Value>) {
+        http_replies_with_first_pending(replies, None)
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    fn http_replies_with_first_pending(
+        replies: Vec<(u16, &str)>,
+        mut pending: Option<tokio::sync::oneshot::Sender<(std::net::TcpStream, String)>>,
     ) -> (String, std::thread::JoinHandle<serde_json::Value>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -487,12 +509,194 @@ mod tests {
                         }
                     }
                 };
-                write!(stream, "HTTP/1.1 {status} Response\r\nContent-Length: {}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                let response = format!("HTTP/1.1 {status} Response\r\nContent-Length: {}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{body}", body.len());
+                if let Some(first) = pending.take() {
+                    first.send((stream, response)).unwrap();
+                } else {
+                    stream.write_all(response.as_bytes()).unwrap();
+                }
                 request = serde_json::from_slice(&bytes[end + 4..]).unwrap();
             }
             request
         });
         (url, server)
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[tokio::test]
+    async fn slow_first_http_translation_does_not_block_six_originals_or_mix_results() {
+        use std::io::Write;
+        use tokio::sync::{mpsc, oneshot};
+        // Advance the simulated clock between loopback calls, keeping real time for socket I/O.
+        async fn next_interval() {
+            tokio::time::pause();
+            tokio::time::advance(Duration::from_secs(2)).await;
+            tokio::time::resume();
+        }
+        let (asr_url, asr_server) = http_responses("Good morning", 6);
+        let (first, pending) = oneshot::channel();
+        let replies = ["第一句", "第二句", "第三句", "第四句", "第五句", "第六句"];
+        let (url, server) =
+            http_replies_with_first_pending(replies.map(|s| (200, s)).to_vec(), Some(first));
+        let request = http_request(
+            serde_json::from_value(serde_json::json!({"id":"test-asr","stage":"asr","adapter":"qwen_chat_asr","baseUrl":asr_url,"modelId":"test"})).unwrap(),
+            serde_json::from_value(serde_json::json!({"id":"test-translation","stage":"translation","adapter":"openai_chat_completions","baseUrl":url,"modelId":"test"})).unwrap(),
+        );
+        let registry = crate::providers::Requests::default();
+        let translation = registry
+            .reserve_listening(
+                request.translation_profile.clone(),
+                "session",
+                "test-key".into(),
+            )
+            .unwrap();
+        let token = tokio_util::sync::CancellationToken::new();
+        let skipped = AtomicU64::new(0);
+        let (tx, rx) = mpsc::channel(http::AUDIO_CAPACITY);
+        let (done, mut next) = mpsc::channel(1);
+        let originals = std::cell::RefCell::new(Vec::new());
+        let metrics = std::cell::RefCell::new(None);
+        let process = http::process_segments(
+            &request,
+            "test-key",
+            &translation,
+            &token,
+            rx,
+            &skipped,
+            |event| {
+                match event {
+                    ListeningEvent::Transcript { segment_id, .. } => {
+                        originals.borrow_mut().push(segment_id)
+                    }
+                    ListeningEvent::Translation {
+                        segment_id, text, ..
+                    } => done.try_send((segment_id, text)).unwrap(),
+                    ListeningEvent::TranslationMetrics {
+                        metrics: report, ..
+                    } => *metrics.borrow_mut() = Some(report),
+                    _ => panic!("Unexpected event"),
+                }
+                Ok(())
+            },
+        );
+        let drive = async move {
+            let feed = |sequence| {
+                tx.try_send(QueuedSegment {
+                    audio: audio(sequence),
+                    created: Instant::now(),
+                })
+                .unwrap()
+            };
+            feed(1);
+            let (mut stream, response) = pending.await.unwrap();
+            for id in 2..=6 {
+                next_interval().await;
+                feed(id);
+                assert_eq!(
+                    next.recv().await.unwrap(),
+                    (format!("session-{id}"), replies[id as usize - 1].into())
+                );
+            }
+            next_interval().await;
+            stream.write_all(response.as_bytes()).unwrap();
+            assert_eq!(
+                next.recv().await.unwrap(),
+                ("session-1".into(), replies[0].into())
+            );
+        };
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(18), async {
+            tokio::join!(process, drive)
+        })
+        .await
+        .unwrap();
+        result.unwrap();
+        assert_eq!(skipped.load(Ordering::Relaxed), 0);
+        assert_eq!(
+            originals.into_inner(),
+            (1..=6)
+                .map(|id| format!("session-{id}"))
+                .collect::<Vec<_>>()
+        );
+        let metrics = metrics.into_inner().unwrap();
+        assert_eq!(
+            (
+                metrics.completed,
+                metrics.failed,
+                metrics.inflight,
+                metrics.queued
+            ),
+            (6, 0, 0, 0)
+        );
+        assert!(metrics.request_p95_ms >= 12000);
+        assert!(metrics.queue_p95_ms < 2000);
+        asr_server.join().unwrap();
+        server.join().unwrap();
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[tokio::test]
+    async fn full_http_translation_queue_keeps_originals_and_stops_without_drain() {
+        let count = translations::QUEUE_CAPACITY + 3 + 1;
+        let (asr_url, server) = http_responses("Good morning", count);
+        // Leave all three translation connections pending while ASR fills the queue.
+        let stalled = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", stalled.local_addr().unwrap());
+        let request = http_request(
+            serde_json::from_value(serde_json::json!({"id":"test-asr","stage":"asr","adapter":"qwen_chat_asr","baseUrl":asr_url,"modelId":"test"})).unwrap(),
+            serde_json::from_value(serde_json::json!({"id":"test-translation","stage":"translation","adapter":"openai_chat_completions","baseUrl":url,"modelId":"test"})).unwrap(),
+        );
+        let registry = crate::providers::Requests::default();
+        let translation = registry
+            .reserve_listening(
+                request.translation_profile.clone(),
+                "session",
+                "test-key".into(),
+            )
+            .unwrap();
+        let token = tokio_util::sync::CancellationToken::new();
+        let skipped = AtomicU64::new(0);
+        let (tx, rx) = tokio::sync::mpsc::channel(http::AUDIO_CAPACITY);
+        let originals = std::cell::Cell::new(0);
+        let process = http::process_segments(
+            &request,
+            "test-key",
+            &translation,
+            &token,
+            rx,
+            &skipped,
+            |event| {
+                match event {
+                    ListeningEvent::Transcript { .. } => originals.set(originals.get() + 1),
+                    ListeningEvent::TranslationError { segment_id, .. } => {
+                        assert_eq!(segment_id, format!("session-{count}"));
+                        token.cancel();
+                    }
+                    ListeningEvent::TranslationMetrics { .. } => (),
+                    _ => panic!("unexpected event"),
+                }
+                Ok(())
+            },
+        );
+        let feed = async move {
+            for id in 1..=count {
+                tx.send(QueuedSegment {
+                    audio: audio(id as u64),
+                    created: Instant::now(),
+                })
+                .await
+                .unwrap();
+            }
+        };
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(10), async {
+            tokio::join!(process, feed)
+        })
+        .await
+        .unwrap();
+        result.unwrap();
+        assert!(token.is_cancelled());
+        assert_eq!(originals.get(), count);
+        assert_eq!(skipped.load(Ordering::Relaxed), 0);
+        server.join().unwrap();
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -506,37 +710,24 @@ mod tests {
         let profile: AsrProfile = serde_json::from_value(serde_json::json!({"id":"test-asr","stage":"asr","adapter":"qwen_chat_asr","baseUrl":asr_url,"modelId":"test"})).unwrap();
         let translations = crate::providers::Requests::default();
         let translation_profile = serde_json::from_value(serde_json::json!({"id":"test-translation","stage":"translation","adapter":"openai_chat_completions","baseUrl":translation_url,"modelId":"test"})).unwrap();
+        let request = http_request(profile, translation_profile);
         let translation = translations
-            .reserve_listening(translation_profile, "session", "test-key".into())
+            .reserve_listening(
+                request.translation_profile.clone(),
+                "session",
+                "test-key".into(),
+            )
             .unwrap();
-        let processor = SegmentProcessor {
-            profile: &profile,
-            key: "test-key",
-            translation: &translation,
-            session_id: "session",
-            source: "英语",
-            target: "简体中文",
-            generation: 0,
-            offset_ms: 0,
-        };
         let token = tokio_util::sync::CancellationToken::new();
-        let mut events = Vec::new();
-        let mut history = crate::providers::ContextWindow::default();
-        for sequence in 1..=2 {
-            let audio = crate::audio_pipeline::AudioSegment {
-                sequence,
-                start_ms: sequence * 1000,
-                wav: crate::audio_pipeline::encode_wav(&vec![1000; 3200]),
-            };
-            processor
-                .process(audio, &mut history, &token, |event| {
-                    events.push(serde_json::to_value(event).unwrap());
-                    Ok(())
-                })
-                .await
-                .unwrap();
-            assert!(!token.is_cancelled());
-        }
+        let events = http_events(
+            &request,
+            "test-key",
+            &translation,
+            &token,
+            vec![audio(1), audio(2)],
+        )
+        .await;
+        assert!(!token.is_cancelled());
         assert_eq!(events.len(), 4);
         assert_eq!(events[0]["type"], "transcript");
         assert_eq!(events[0]["text"], "We are testing subtitles");
@@ -569,19 +760,14 @@ mod tests {
             let profile: AsrProfile = serde_json::from_value(serde_json::json!({"id":"test-asr","stage":"asr","adapter":"qwen_chat_asr","baseUrl":asr_url,"modelId":"test-model"})).unwrap();
             let translations = crate::providers::Requests::default();
             let translation_profile = serde_json::from_value(serde_json::json!({"id":"test-translation","stage":"translation","adapter":"openai_chat_completions","baseUrl":translation_url,"modelId":"test-model"})).unwrap();
+            let request = http_request(profile, translation_profile);
             let translation = translations
-                .reserve_listening(translation_profile, "session", "test-key".into())
+                .reserve_listening(
+                    request.translation_profile.clone(),
+                    "session",
+                    "test-key".into(),
+                )
                 .unwrap();
-            let processor = SegmentProcessor {
-                profile: &profile,
-                key: "test-key",
-                translation: &translation,
-                session_id: "session",
-                source: "英语",
-                target: "简体中文",
-                generation: 0,
-                offset_ms: 0,
-            };
             let mut pipeline = crate::audio_pipeline::AudioPipeline::new(48000).unwrap();
             let mut segment = None;
             for index in 0..96000 {
@@ -597,22 +783,17 @@ mod tests {
                     segment = Some(audio);
                 }
             }
-            let mut events = Vec::new();
-            processor
-                .process(
-                    segment.unwrap(),
-                    &mut crate::providers::ContextWindow::default(),
-                    &tokio_util::sync::CancellationToken::new(),
-                    |event| {
-                        events.push(event);
-                        Ok(())
-                    },
-                )
-                .await
-                .unwrap();
+            let events = http_events(
+                &request,
+                "test-key",
+                &translation,
+                &tokio_util::sync::CancellationToken::new(),
+                vec![segment.unwrap()],
+            )
+            .await;
             assert_eq!(events.len(), 2);
-            let transcript = serde_json::to_value(&events[0]).unwrap();
-            let translated = serde_json::to_value(&events[1]).unwrap();
+            let transcript = &events[0];
+            let translated = &events[1];
             assert_eq!(transcript["type"], "transcript");
             assert_eq!(transcript["text"], source);
             assert_eq!(translated["type"], event_type);
@@ -655,37 +836,11 @@ mod tests {
         assert!(translations
             .reserve_listening(translation_profile.clone(), "session", "test-key".into())
             .is_err());
-        let processor = SegmentProcessor {
-            profile: &profile,
-            key: "test-key",
-            translation: &translation,
-            session_id: "session",
-            source: "English",
-            target: "Chinese",
-            generation: 0,
-            offset_ms: 0,
-        };
+        let request = http_request(profile, translation_profile.clone());
         let token = tokio_util::sync::CancellationToken::new();
         token.cancel();
-        let audio = crate::audio_pipeline::AudioSegment {
-            sequence: 1,
-            start_ms: 0,
-            wav: crate::audio_pipeline::encode_wav(&[0; 1600]),
-        };
-        let mut count = 0;
-        assert!(processor
-            .process(
-                audio,
-                &mut crate::providers::ContextWindow::default(),
-                &token,
-                |_| {
-                    count += 1;
-                    Ok(())
-                }
-            )
-            .await
-            .is_err());
-        assert_eq!(count, 0);
+        let events = http_events(&request, "test-key", &translation, &token, vec![audio(1)]).await;
+        assert!(events.is_empty());
         drop(translation);
         assert!(translations
             .reserve_listening(translation_profile, "session", "test-key".into())
@@ -765,41 +920,28 @@ mod tests {
         let profile: AsrProfile = serde_json::from_value(serde_json::json!({"id":"provider-qwen-asr","stage":"asr","adapter":"qwen_chat_asr","baseUrl":"https://maas.qianwenaiapi.com/compatible-mode/v1","modelId":"qwen3-asr-flash"})).unwrap();
         let translations = crate::providers::Requests::default();
         let translation_profile = serde_json::from_value(serde_json::json!({"id":"provider-deepseek-flash","stage":"translation","adapter":"openai_chat_completions","baseUrl":"https://api.deepseek.com","modelId":"deepseek-flash","thinking":"disabled"})).unwrap();
+        let mut request = http_request(profile, translation_profile);
+        request.session_id = "live-synthetic".into();
         let translation = translations
-            .listening_session(translation_profile, "live-synthetic")
+            .listening_session(request.translation_profile.clone(), &request.session_id)
             .await
             .unwrap();
         let key = crate::credentials::read_for_test("provider-qwen-asr").unwrap();
-        let processor = SegmentProcessor {
-            profile: &profile,
-            key: &key,
-            translation: &translation,
-            session_id: "live-synthetic",
-            source: "英语",
-            target: "简体中文",
-            generation: 0,
-            offset_ms: 0,
-        };
-        let mut events = Vec::new();
-        processor
-            .process(
-                segment,
-                &mut crate::providers::ContextWindow::default(),
-                &tokio_util::sync::CancellationToken::new(),
-                |event| {
-                    events.push(event);
-                    Ok(())
-                },
-            )
-            .await
-            .expect("live ASR and translation");
+        let events = http_events(
+            &request,
+            &key,
+            &translation,
+            &tokio_util::sync::CancellationToken::new(),
+            vec![segment],
+        )
+        .await;
         assert_eq!(
             events.len(),
             2,
             "synthetic capture must produce transcript and translation"
         );
-        let transcript = serde_json::to_value(&events[0]).unwrap();
-        let translated = serde_json::to_value(&events[1]).unwrap();
+        let transcript = &events[0];
+        let translated = &events[1];
         println!(
             "SYNTHETIC_SUBTITLE: {} | {}",
             transcript["text"], translated["text"]

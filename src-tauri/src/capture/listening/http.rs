@@ -1,5 +1,81 @@
 use super::*;
+use crate::asr::realtime::Sentence;
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
+
+pub(super) const AUDIO_CAPACITY: usize = 4;
+
+pub(super) async fn process_segments(
+    request: &ListeningRequest,
+    key: &str,
+    translation: &crate::providers::TranslationSession<'_>,
+    token: &CancellationToken,
+    mut receiver: mpsc::Receiver<QueuedSegment>,
+    skipped: &AtomicU64,
+    emit: impl Fn(ListeningEvent) -> Result<(), String>,
+) -> Result<(), String> {
+    let (tx, rx) = mpsc::channel(translations::QUEUE_CAPACITY);
+    let recognize = async {
+        let mut history = crate::providers::ContextWindow::new(request.subtitle_context_mode);
+        while let Some(segment) = receiver.recv().await {
+            if segment.created.elapsed() > Duration::from_secs(20) {
+                skipped.fetch_add(1, Ordering::Relaxed);
+                continue;
+            }
+            let audio = segment.audio;
+            let recognized = crate::asr::recognize_with_language(
+                &request.asr_profile,
+                &audio.wav,
+                &request.source_language,
+                key,
+                token,
+            )
+            .await?;
+            if token.is_cancelled() {
+                return Ok(());
+            }
+            if recognized.text.trim().is_empty() {
+                continue;
+            }
+            let sentence = Sentence {
+                id: audio.sequence,
+                revision: 1,
+                text: recognized.text,
+                final_text: true,
+                start_ms: audio.start_ms,
+                speaker_id: None,
+            };
+            emit(ListeningEvent::Transcript {
+                session_id: request.session_id.clone(),
+                generation: request.generation,
+                segment_id: segment_id(&request.session_id, request.generation, sentence.id),
+                revision: sentence.revision,
+                text: sentence.text.clone(),
+                r#final: true,
+                correction: false,
+                start_ms: request.offset_ms.saturating_add(sentence.start_ms),
+                speaker_id: None,
+            })?;
+            let context = history.before(sentence.id, sentence.start_ms);
+            history.record(sentence.id, sentence.start_ms, &sentence.text);
+            // A missed translation is not a dropped audio segment. Keep accepting speech.
+            translations::enqueue_caption(
+                &tx,
+                translations::QueuedCaption::new(sentence, context),
+                |sentence| emit(translations::translation_error(request, &sentence)),
+            )?;
+        }
+        drop(tx);
+        Ok(())
+    };
+    let translate = translations::run(request, token, translation, rx, &emit);
+    tokio::select! { biased;
+        _ = token.cancelled() => Ok(()),
+        _ = translation.token.cancelled() => Ok(()),
+        result = async { tokio::try_join!(recognize, translate) } => result.map(|_| ()),
+    }
+}
+
 pub(super) async fn run(
     request: &ListeningRequest,
     on_event: &tauri::ipc::Channel<ListeningEvent>,
@@ -9,7 +85,7 @@ pub(super) async fn run(
     key: &str,
 ) -> Result<(), String> {
     let skipped = Arc::new(AtomicU64::new(0));
-    let (sender, mut receiver) = tokio::sync::mpsc::channel(4);
+    let (sender, receiver) = mpsc::channel(AUDIO_CAPACITY);
     send(
         on_event,
         ListeningEvent::Progress {
@@ -47,41 +123,11 @@ pub(super) async fn run(
         worker_token.cancel();
         result
     });
-    let processor = SegmentProcessor {
-        profile: &request.asr_profile,
-        key,
-        translation,
-        session_id: &request.session_id,
-        source: &request.source_language,
-        target: &request.target_language,
-        generation: request.generation,
-        offset_ms: request.offset_ms,
+    let processed = tokio::select! { biased;
+        _ = asr_token.cancelled() => Ok(()),
+        result = process_segments(request, key, translation, token, receiver, &skipped, |event| send(on_event, event)) => result,
     };
-    let processed = async {
-        let mut history = crate::providers::ContextWindow::new(request.subtitle_context_mode);
-        loop {
-            let segment = tokio::select! {
-                biased;
-                _ = token.cancelled() => return Ok(()),
-                _ = asr_token.cancelled() => return Ok(()),
-                _ = translation.token.cancelled() => return Ok(()),
-                segment = receiver.recv() => match segment { Some(segment) => segment, None => return Ok(()) },
-            };
-            if segment.created.elapsed() > Duration::from_secs(20) {
-                skipped.fetch_add(1, Ordering::Relaxed);
-                continue;
-            }
-            tokio::select! {
-                biased;
-                _ = token.cancelled() => return Ok(()),
-                _ = asr_token.cancelled() => return Ok(()),
-                _ = translation.token.cancelled() => return Ok(()),
-                result = processor.process(segment.audio, &mut history, token, |event| send(on_event, event)) => result?,
-            }
-        }
-    }.await;
     token.cancel();
-    drop(receiver);
     let captured = worker
         .await
         .map_err(|_| "监听采集任务异常退出。".to_string())

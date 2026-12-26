@@ -1,8 +1,67 @@
 use super::*;
+use crate::asr::realtime::Sentence;
 use crate::providers::{PendingTranslationContext, TranslationContext};
 use futures_util::{stream::FuturesUnordered, StreamExt};
 use std::{collections::VecDeque, future::Future};
-use tokio::time::Instant;
+use tokio::{sync::mpsc, time::Instant};
+use tokio_util::sync::CancellationToken;
+
+pub(super) const QUEUE_CAPACITY: usize = 32;
+
+pub(super) fn translation_error(request: &ListeningRequest, sentence: &Sentence) -> ListeningEvent {
+    ListeningEvent::TranslationError {
+        session_id: request.session_id.clone(),
+        generation: request.generation,
+        segment_id: segment_id(&request.session_id, request.generation, sentence.id),
+        revision: sentence.revision,
+    }
+}
+
+/// Both ASR transports publish originals first and share the same translation budget.
+pub(super) async fn run(
+    request: &ListeningRequest,
+    token: &CancellationToken,
+    translation: &crate::providers::TranslationSession<'_>,
+    queue: mpsc::Receiver<QueuedCaption>,
+    emit: impl Fn(ListeningEvent) -> Result<(), String>,
+) -> Result<(), String> {
+    translate_chunks(
+        token,
+        queue,
+        |sentence, context| async move {
+            translation
+                .translate_with_context(
+                    &sentence.text,
+                    &request.source_language,
+                    &request.target_language,
+                    token,
+                    &context,
+                )
+                .await
+        },
+        |sentence, result| {
+            emit(match result {
+                Ok(text) => ListeningEvent::Translation {
+                    session_id: request.session_id.clone(),
+                    generation: request.generation,
+                    segment_id: segment_id(&request.session_id, request.generation, sentence.id),
+                    revision: sentence.revision,
+                    text,
+                    source_text: None,
+                },
+                Err(_) => translation_error(request, &sentence),
+            })
+        },
+        |metrics| {
+            emit(ListeningEvent::TranslationMetrics {
+                session_id: request.session_id.clone(),
+                generation: request.generation,
+                metrics,
+            })
+        },
+    )
+    .await
+}
 
 pub(super) struct QueuedCaption {
     sentence: Sentence,
@@ -87,7 +146,7 @@ impl Measurements {
     }
 }
 
-pub(super) async fn translate_chunks<F, Fut, E, M>(
+async fn translate_chunks<F, Fut, E, M>(
     token: &CancellationToken,
     mut queue: mpsc::Receiver<QueuedCaption>,
     mut translate: F,

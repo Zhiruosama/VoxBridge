@@ -33,13 +33,15 @@ flowchart TD
 - [`asr/realtime.rs`](../src-tauri/src/asr/realtime.rs)：实时协议消息与识别结果。
 - [`capture/listening/realtime/chunks.rs`](../src-tauri/src/capture/listening/realtime/chunks.rs)：字幕片段提交逻辑。
 - [`capture/listening/realtime.rs`](../src-tauri/src/capture/listening/realtime.rs)：采集、识别事件和提交层的连接。
-- [`translations.rs`](../src-tauri/src/capture/listening/realtime/translations.rs)：有界翻译调度与耗时指标。
+- [`translations.rs`](../src-tauri/src/capture/listening/translations.rs) 负责实时和 HTTP 两条路径的翻译调度与耗时指标。
 
 识别阶段可以先显示原文，译文稍后更新同一条字幕。`sessionId` 区分监听会话，`segmentId` 标识字幕，`revision` 区分修订；前端 [`session.ts`](../src/core/session.ts) 校验事件是否仍属于当前字幕版本。不能仅凭“哪个请求最后返回”决定覆盖哪条译文。
 
 当前供应商识别段保留最近八条已提交字幕的边界。临时修订不反复覆盖历史；供应商定稿与这些字幕不同时，通过显式 `correction` 事件提升原字幕修订号，保持位置、时间和段落身份，并清除旧译文重新翻译。被撤回的字幕可删除。更早的字幕与上一供应商识别段不参与纠正，避免无限回溯。纠正时清空后续翻译参考窗口，避免继续引用已知错误。
 
-翻译排队项共享源修订标记：已过期的排队任务直接跳过；已在途的请求允许结束，但其成功或失败均不能覆盖新修订或中止已纠正字幕的监听。并发上限仍为三，没有增加并发请求数。关闭会话和恢复代次的隔离规则保持不变。
+实时识别的翻译排队项共享原文修订标记。调度器跳过已过期的任务，允许发出的请求结束。旧请求的结果不能覆盖新修订或中止监听。
+
+HTTP 分段识别按顺序处理音频，原文一经识别就先送往界面，再交给翻译队列。音频队列最多等待 4 段，满时丢弃新段，排队超过 20 秒的音频也会跳过。两种识别路径的翻译队列都最多等待 32 句，同时最多处理 3 个翻译请求。翻译排队已满时，界面保留新句原文并标记“暂未译出”。HTTP 路径的跳过片段计数只统计音频丢段。
 
 HTTP 音频分段保留约 200 ms 前缓冲及 600 ms 尾部静音，最低有效声音从 300 ms 降至 120 ms，减少短回答丢失；仍过滤孤立点击和纯静音。它是电平启发式，不能区分所有噪音和语音，真实录音效果需要另行对照；实时 WebSocket 连续发送不经过该过滤。
 
@@ -179,7 +181,7 @@ sequenceDiagram
 | ------------------- | ------------------------------------------------------------------- | ----------------------------------------- |
 | 字幕历史            | 最多 500 条，内存保留                                               | `src/core/session.ts`                     |
 | 实时 ASR 待发送音频 | 有界通道，100 个 640 字节 PCM 块，约 2 秒 16 kHz 单声道 16-bit 音频 | `capture/listening/realtime.rs`           |
-| 实时字幕翻译        | 定稿通道容量 32，同时最多 3 个翻译任务                              | `realtime.rs`、`realtime/translations.rs` |
+| 实时和 HTTP 字幕翻译 | 定稿通道容量 32，同时最多 3 个翻译任务                              | `listening/translations.rs`               |
 | 主动录音            | 单次最多 60 秒                                                      | `microphone.rs`                           |
 | 语音发送队列        | 最多 10 条、最多 2 个处理任务                                       | `src/core/send-queue.ts`                  |
 | TTS 音频            | 单次音频响应受 8 MiB 等协议路径限制，预取留在内存                   | `speech.rs`、`speech/prepared.rs`         |
