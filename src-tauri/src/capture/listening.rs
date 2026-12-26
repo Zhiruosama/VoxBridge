@@ -668,7 +668,9 @@ mod tests {
                 match event {
                     ListeningEvent::Transcript { .. } => originals.set(originals.get() + 1),
                     ListeningEvent::TranslationError { segment_id, .. } => {
-                        assert_eq!(segment_id, format!("session-{count}"));
+                        // Three are in flight. Keep the newest utterance and evict
+                        // the oldest translation still waiting for a slot.
+                        assert_eq!(segment_id, "session-4");
                         token.cancel();
                     }
                     ListeningEvent::TranslationMetrics { .. } => (),

@@ -14,7 +14,7 @@ pub(super) async fn process_segments(
     skipped: &AtomicU64,
     emit: impl Fn(ListeningEvent) -> Result<(), String>,
 ) -> Result<(), String> {
-    let (tx, rx) = mpsc::channel(translations::QUEUE_CAPACITY);
+    let (tx, rx) = translations::channel(translations::QUEUE_CAPACITY);
     let recognize = async {
         let mut history = crate::providers::ContextWindow::new(request.subtitle_context_mode);
         while let Some(segment) = receiver.recv().await {

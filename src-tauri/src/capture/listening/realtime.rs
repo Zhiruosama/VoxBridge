@@ -208,7 +208,7 @@ async fn process_stream(
     skipped: &AtomicU64,
 ) -> Result<(), String> {
     let run_started = Instant::now();
-    let (final_tx, final_rx) = mpsc::channel(translations::QUEUE_CAPACITY);
+    let (final_tx, final_rx) = translations::channel(translations::QUEUE_CAPACITY);
     let (source_tx, mut source_rx) = mpsc::channel(64);
     let recognized = async {
         let result = crate::asr::realtime::recognize_stream_with_language(

@@ -22,12 +22,16 @@ pub(super) async fn run(
     request: &ListeningRequest,
     token: &CancellationToken,
     translation: &crate::providers::TranslationSession<'_>,
-    queue: mpsc::Receiver<QueuedCaption>,
+    queue: CaptionReceiver,
     emit: impl Fn(ListeningEvent) -> Result<(), String>,
 ) -> Result<(), String> {
     translate_chunks(
         token,
         queue,
+        match request.subtitle_context_mode {
+            SubtitleContextMode::Conversation => CHAT_BUDGET,
+            SubtitleContextMode::Standard => Duration::from_secs(15),
+        },
         |sentence, context| async move {
             translation
                 .translate_with_context(
@@ -90,18 +94,86 @@ impl QueuedCaption {
     }
 }
 
-/// Keep recognition running when slow/unavailable translation fills its bounded queue.
-/// The caller marks only the caption that could not be queued as untranslated.
+// A bounded deque allows eviction at the old end. A single wakeup is
+// sufficient because the consumer always checks the deque before sleeping.
+const CHAT_BUDGET: Duration = Duration::from_secs(8);
+const PRIORITIZE_AFTER: Duration = Duration::from_millis(1500);
+type Backlog = Arc<std::sync::Mutex<VecDeque<QueuedCaption>>>;
+
+pub(super) struct CaptionSender {
+    backlog: Backlog,
+    capacity: usize,
+    wake: mpsc::Sender<()>,
+}
+pub(super) struct CaptionReceiver {
+    backlog: Backlog,
+    wake: mpsc::Receiver<()>,
+}
+pub(super) fn channel(capacity: usize) -> (CaptionSender, CaptionReceiver) {
+    assert!(capacity > 0);
+    let backlog = Backlog::default();
+    let (tx, rx) = mpsc::channel(1);
+    (
+        CaptionSender {
+            backlog: backlog.clone(),
+            capacity,
+            wake: tx,
+        },
+        CaptionReceiver { backlog, wake: rx },
+    )
+}
+impl CaptionReceiver {
+    fn len(&self) -> usize {
+        self.backlog.lock().unwrap().len()
+    }
+
+    async fn recv(&mut self) -> Option<QueuedCaption> {
+        loop {
+            {
+                let mut jobs = self.backlog.lock().unwrap();
+                if let Some(oldest) = jobs.front() {
+                    // Preserve FIFO at normal latency. When behind, serve the
+                    // current turn first, leaving original transcript order intact.
+                    return if oldest.queued.elapsed() >= PRIORITIZE_AFTER {
+                        jobs.pop_back()
+                    } else {
+                        jobs.pop_front()
+                    };
+                }
+            }
+            self.wake.recv().await?;
+        }
+    }
+}
+
 pub(super) fn enqueue_caption(
-    queue: &mpsc::Sender<QueuedCaption>,
+    queue: &CaptionSender,
     caption: QueuedCaption,
     overflow: impl FnOnce(Sentence) -> Result<(), String>,
 ) -> Result<(), String> {
-    match queue.try_send(caption) {
-        Ok(()) => Ok(()),
-        Err(mpsc::error::TrySendError::Full(caption)) => overflow(caption.sentence),
-        Err(mpsc::error::TrySendError::Closed(_)) => Err("字幕翻译任务已结束。".into()),
+    let evicted = {
+        let mut jobs = queue.backlog.lock().unwrap();
+        let evicted = if jobs.len() >= queue.capacity {
+            jobs.pop_front()
+        } else {
+            None
+        };
+        jobs.push_back(caption);
+        evicted
+    };
+    if let Err(mpsc::error::TrySendError::Closed(_)) = queue.wake.try_send(()) {
+        return Err("字幕翻译任务已结束。".into());
     }
+    if let Some(old) = evicted {
+        if old
+            .version
+            .as_ref()
+            .is_none_or(|v| v.load(Ordering::Relaxed) == old.sentence.revision)
+        {
+            overflow(old.sentence)?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Default)]
@@ -148,7 +220,8 @@ impl Measurements {
 
 async fn translate_chunks<F, Fut, E, M>(
     token: &CancellationToken,
-    mut queue: mpsc::Receiver<QueuedCaption>,
+    mut queue: CaptionReceiver,
+    budget: Duration,
     mut translate: F,
     mut emit: E,
     mut metrics: M,
@@ -185,10 +258,18 @@ where
                     let sentence = queued.sentence;
                     let version = queued.version;
                     if version.as_ref().is_some_and(|v| v.load(Ordering::Relaxed) != sentence.revision) { continue; }
+                    let deadline = queued.queued + budget;
+                    if deadline <= Instant::now() {
+                        measurements.record(queue_ms, 0, false);
+                        metrics(measurements.report(queue.len(), pending.len()))?;
+                        emit(sentence, Err("字幕翻译超时。".into()))?;
+                        continue;
+                    }
                     let request = translate(sentence.clone(), queued.context.resolve());
                     pending.push(async move {
                         let started = Instant::now();
-                        let text = request.await;
+                        let text = tokio::time::timeout_at(deadline, request).await
+                            .unwrap_or_else(|_| Err("字幕翻译超时。".into()));
                         (sentence, text, queue_ms, started.elapsed().as_millis() as u64, version)
                     });
                     metrics(measurements.report(queue.len(), pending.len()))?;
