@@ -1443,6 +1443,7 @@ nav button[aria-current='page'] {
   justify-content: flex-end;
   min-width: 0;
 }
+.origin-review,
 .recording-review,
 .nickname-dialog {
   box-sizing: border-box;
@@ -1459,15 +1460,18 @@ nav button[aria-current='page'] {
   color: var(--text);
   box-shadow: 0 18px 52px #0006;
 }
+.origin-review::backdrop,
 .recording-review::backdrop,
 .nickname-dialog::backdrop {
   background: #0008;
 }
+.origin-review[open],
 .recording-review[open] {
   display: grid;
   padding: 20px;
   gap: 14px;
 }
+.origin-review h2,
 .recording-review h2 {
   font-size: 17px;
 }
@@ -1477,6 +1481,7 @@ nav button[aria-current='page'] {
   color: var(--muted);
   font-size: 13px;
 }
+.origin-review footer,
 .recording-review footer {
   display: flex;
   justify-content: flex-end;
@@ -1485,6 +1490,32 @@ nav button[aria-current='page'] {
 }
 .recording-review [role='alert'] {
   color: var(--danger);
+}
+.origin-review p,
+.origin-review ul {
+  margin: 0;
+  font-size: 13px;
+}
+.origin-review ul {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.origin-review li {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.origin-review .origin-previous {
+  color: var(--muted);
+}
+.origin-review li strong {
+  font-size: 15px;
 }
 .nickname-dialog-inner,
 .nickname-form,

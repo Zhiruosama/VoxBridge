@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, LoaderCircle, X } from 'lucide-react';
-import type { ProviderProfile } from '../core/types';
+import type { ProviderProfile, Settings } from '../core/types';
+import { useOriginReview } from './OriginReview';
 import { probeService } from '../core/service-probe';
 import { RequestTask } from '../core/request-task';
 import { recoveryHint } from '../core/operation-feedback';
@@ -17,15 +18,20 @@ import { t } from '../i18n';
 /** No microphone or playback: speech tests generate a tiny disposable audio buffer. */
 export default function ServiceCheck({
   profile,
+  savedSettings,
+  disabled,
   hasUnsavedKey,
   onDiagnostics,
 }: {
   profile: ProviderProfile;
+  savedSettings: Settings;
+  disabled: boolean;
   hasUnsavedKey: boolean;
   onDiagnostics: () => void;
 }) {
   const [status, setStatus] = useState<'idle' | 'busy' | 'success' | 'failed'>('idle');
   const [message, setMessage] = useState('');
+  const review = useOriginReview('test');
   const running = useRef<{ task: RequestTask; id: string } | null>(null);
   useEffect(
     () => () => {
@@ -52,6 +58,8 @@ export default function ServiceCheck({
     setMessage('');
     try {
       const result = await probeService(snapshot, hasUnsavedKey, id, task, {
+        savedSettings,
+        confirmOrigins: review.confirmOrigins,
         credentialStatus,
         translate,
         prepareSpeech,
@@ -62,14 +70,19 @@ export default function ServiceCheck({
       setMessage(result);
     } catch (error) {
       if (running.current?.id !== id) return;
-      setStatus('failed');
-      setMessage(error instanceof Error ? error.message : String(error));
+      const reason = error instanceof Error ? error.message : String(error);
+      setStatus(reason === '操作已取消。' ? 'idle' : 'failed');
+      setMessage(reason);
     } finally {
-      if (running.current?.id === id) running.current = null;
+      if (running.current?.id === id) {
+        review.cancelReview();
+        running.current = null;
+      }
     }
   }
   return (
     <section className="preference-section service-check" aria-label={t('服务测试')}>
+      {review.dialog}
       <h2>{t('服务测试')}</h2>
       <div className="preference-card service-check-card">
         <div className="service-check-main">
@@ -84,7 +97,7 @@ export default function ServiceCheck({
           </p>
           <div className="service-check-actions">
             {profile.stage === 'asr' && (
-              <button className="subtle" onClick={onDiagnostics}>
+              <button className="subtle" onClick={onDiagnostics} disabled={disabled}>
                 {t('打开音频诊断')}
               </button>
             )}
@@ -94,7 +107,7 @@ export default function ServiceCheck({
                 {t('取消')}
               </button>
             ) : (
-              <button onClick={() => void check()} disabled={!desktop}>
+              <button onClick={() => void check()} disabled={!desktop || disabled}>
                 {t(profile.stage === 'asr' ? '检查配置' : '测试连接')}
               </button>
             )}

@@ -1,10 +1,11 @@
-import type { ProviderProfile } from './types';
+import type { ProviderProfile, Settings } from './types';
+import { changedOrigin, type ConfirmOrigins } from './service-origin';
 import { validateProfile } from './settings';
 import { RequestTask } from './request-task';
 type Dependencies = Pick<
   typeof import('../bridge'),
   'credentialStatus' | 'translate' | 'prepareSpeech' | 'discardPreparedSpeech'
->;
+> & { savedSettings: Settings; confirmOrigins: ConfirmOrigins };
 export async function probeService(
   profile: ProviderProfile,
   unsavedKey: boolean,
@@ -22,6 +23,11 @@ export async function probeService(
       if (!(await deps.credentialStatus(snapshot.id)))
         throw new Error('请先保存此服务的 API 密钥。');
       if (!task.active) throw new Error('操作已取消。');
+      if (snapshot.stage !== 'asr') {
+        const change = changedOrigin(deps.savedSettings, snapshot);
+        if (change && !(await deps.confirmOrigins([change]))) throw new Error('操作已取消。');
+        if (!task.active) throw new Error('操作已取消。');
+      }
       if (snapshot.stage === 'translation') {
         const result = await deps.translate(snapshot, '你好', '简体中文', '英语', id);
         if (!result.trim()) throw new Error('翻译服务未返回有效译文，请重试或更换模型。');

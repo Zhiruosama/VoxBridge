@@ -1,6 +1,8 @@
 import { doubaoRealtimeUrl, supportsSpeakerLabels } from '../core/asr-protocols';
 import { asrLanguages, asrLanguageHint } from '../core/asr-language';
 import ServiceCheck from './ServiceCheck';
+import { useOriginReview } from './OriginReview';
+import { approveSettingsSave } from '../core/service-origin';
 import BilingualToggle from './BilingualToggle';
 import SpeechOptionsControls from './SpeechOptionsControls';
 import { t, useUiLanguage } from '../i18n';
@@ -100,7 +102,10 @@ export default function SettingsPanel({
   const stage: Stage = section === 'general' ? 'translation' : section;
   useUiLanguage();
   const profile = profileFor(draft, stage);
-  const [secret, setSecret] = useState('');
+  const [entry, setEntry] = useState({ id: '', value: '' });
+  const secret = section !== 'general' && entry.id === profile.id ? entry.value : '';
+  const setSecret = (value: string) => setEntry({ id: profile.id, value });
+  const review = useOriginReview('save');
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [keyError, setKeyError] = useState('');
@@ -206,14 +211,31 @@ export default function SettingsPanel({
   async function refreshKeyState() {
     setHasKey(await credentialStatus(profile.id));
   }
+  async function saveReviewed(next: Settings, operation: 'save' | 'key' | 'delete') {
+    const replacing = operation !== 'delete' && secret.trim() !== '';
+    const approved = await approveSettingsSave(
+      savedSettings,
+      next,
+      replacing ? profile.id : undefined,
+      credentialStatus,
+      review.confirmOrigins,
+    );
+    if (!approved) return false;
+    const change =
+      operation === 'delete'
+        ? () => removeCredential(profile.id)
+        : replacing || operation === 'key'
+          ? () => setCredential(profile.id, secret)
+          : undefined;
+    await onSave(approved, change);
+    return true;
+  }
   async function saveKey(mode: 'saved' | 'clear' = 'saved') {
     setBusy(true);
     setKeyError('');
     try {
       if (mode === 'clear') await removeCredential(profile.id);
-      else {
-        await onSave(draft, () => setCredential(profile.id, secret));
-      }
+      else if (!(await saveReviewed(draft, 'key'))) return;
       setSecret('');
       await refreshKeyState();
       notify(mode === 'clear' ? '已移除保存的密钥。' : '密钥已保存，下次启动自动可用。');
@@ -244,7 +266,7 @@ export default function SettingsPanel({
     setBusy(true);
     try {
       const next = removeProviderProfile(draft, profile.id, crypto.randomUUID());
-      await onSave(next, () => removeCredential(profile.id));
+      if (!(await saveReviewed(next, 'delete'))) return;
       setSecret('');
       setDeletingProfile(null);
       notify('配置及已保存的密钥已删除。');
@@ -260,7 +282,7 @@ export default function SettingsPanel({
     setBusy(true);
     setKeyError('');
     try {
-      await onSave(draft, savingKey ? () => setCredential(profile.id, secret) : undefined);
+      if (!(await saveReviewed(draft, 'save'))) return;
       if (savingKey) {
         setSecret('');
         await refreshKeyState();
@@ -276,6 +298,7 @@ export default function SettingsPanel({
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedSettings) || Boolean(secret.trim());
   return (
     <div className="settings-page preferences-page">
+      {review.dialog}
       <header className="preferences-heading">
         <div className="preferences-title">
           <h1>{t(sectionTitles[section])}</h1>
@@ -1327,8 +1350,10 @@ export default function SettingsPanel({
             )}
           </section>
           <ServiceCheck
-            key={JSON.stringify([profile, hasKey !== false, Boolean(secret.trim())])}
+            key={JSON.stringify([profile, hasKey !== false, Boolean(secret.trim()), busy])}
             profile={profile}
+            savedSettings={savedSettings}
+            disabled={busy}
             hasUnsavedKey={Boolean(secret.trim())}
             onDiagnostics={onDiagnostics}
           />
