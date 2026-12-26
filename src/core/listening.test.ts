@@ -4,6 +4,16 @@ import { applyTranscript, applyTranslation, discardUnfinished } from './session'
 import type { ListeningEvent, Session } from './types';
 
 describe('listening recovery', () => {
+  it('retires stale pending translations while preserving the session and next attempt', () => {
+    const event = { sessionId: 's', segmentId: 'a', revision: 1, text: 'hello', final: true };
+    const state = applyTranscript({ id: 's', segments: [] }, event);
+    const next = discardUnfinished(state);
+    expect(next.id).toBe('s');
+    expect(next.segments[0]).toMatchObject({ source: 'hello', translationError: true });
+    const resumed = applyTranscript(next, { ...event, generation: 1, segmentId: 'b' });
+    expect(resumed.segments[1].translationError).toBeFalsy();
+    expect(applyTranslation(resumed, 's', 'b', 1, '你好').segments[1].translation).toBe('你好');
+  });
   it('rejects late captions, translations, status and duplicate recovery from the previous attempt', () => {
     const epochs = new ListeningEpoch();
     const caption: ListeningEvent = {

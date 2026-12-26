@@ -85,9 +85,14 @@ export function applyTranslation(
   };
 }
 
-/** Preserve final subtitles across reconnects; unfinished text belongs to the old audio stream. */
+/** The previous stream can no longer deliver a translation after a reconnect. */
 export function discardUnfinished(state: Session): Session {
-  return { ...state, segments: state.segments.filter((segment) => segment.final) };
+  return {
+    ...state,
+    segments: state.segments
+      .filter((segment) => segment.final)
+      .map((segment) => (segment.translation ? segment : { ...segment, translationError: true })),
+  };
 }
 
 /** Expression results share the subtitle feed without changing the active audio session. */
@@ -122,10 +127,5 @@ export function applyTranslationError(
 
 /** Closed sessions keep completed text, discard hypotheses and mark unfinished translations. */
 export function endSession(state: Session): Session {
-  return {
-    id: null,
-    segments: state.segments
-      .filter((segment) => segment.final)
-      .map((segment) => (segment.translation ? segment : { ...segment, translationError: true })),
-  };
+  return { ...discardUnfinished(state), id: null };
 }
