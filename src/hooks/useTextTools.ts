@@ -12,13 +12,12 @@ import {
 import { ClipboardWatcher, type ClipboardSample } from '../core/clipboard-watch';
 import {
   exceedsTextTranslationLimit,
-  textTranslationLimitError,
+  textTranslationHint,
   type TextTranslationController,
 } from '../core/text-translation';
 import type { TextOverlayAction } from '../core/text-overlay';
 import type { Settings } from '../core/types';
 import { translationRequestProfile } from '../core/settings';
-import { recoveryHint } from '../core/operation-feedback';
 import { useSelectionTranslation } from './useSelectionTranslation';
 
 /** Kept in the main WebView so hiding the window or changing pages does not stop watching. */
@@ -159,6 +158,7 @@ export function useTextTools(
   const version = useRef(Date.now());
   const text = state.input.trim();
   const canTranslate = !!text && !exceedsTextTranslationLimit(text) && !state.busy;
+  const errorHint = textTranslationHint(state, translationRequestProfile(settings));
   useEffect(() => {
     if (!desktop) return;
     void publishTextOverlay({
@@ -168,12 +168,7 @@ export function useTextTools(
       result: state.result,
       target: state.resultTarget || state.target,
       busy: state.busy,
-      error:
-        state.error === textTranslationLimitError
-          ? state.error
-          : state.error
-            ? recoveryHint(state.error).slice(0, 400)
-            : '',
+      error: errorHint.slice(0, 400),
       canTranslate,
       watching,
       automatic,
@@ -185,7 +180,7 @@ export function useTextTools(
     state.resultTarget,
     state.target,
     state.busy,
-    state.error,
+    errorHint,
     canTranslate,
     settings.uiLanguage,
     settings.textOverlay,

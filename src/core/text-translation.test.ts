@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TextTranslationController, textTranslationSubmitKey } from './text-translation';
+import {
+  TextTranslationController,
+  textTranslationHint,
+  textTranslationSubmitKey,
+} from './text-translation';
 import { defaults, profileFor } from './settings';
 
 function fixture() {
@@ -165,6 +169,37 @@ describe('text translation Enter behavior', () => {
 });
 
 describe('text translation recovery', () => {
+  it('shows the exact missing field and clears the hint after configuration without resubmitting', async () => {
+    const { controller, dependencies, profile } = fixture();
+    const blank = { ...profile, baseUrl: '', modelId: '' };
+    controller.update({ input: 'draft' });
+    await controller.submit(blank);
+    const state = controller.getSnapshot();
+    expect(textTranslationHint(state, blank)).toBe('请输入 API 地址。');
+    expect(textTranslationHint(state, { ...blank, baseUrl: 'bad' })).toBe(
+      '请输入完整、有效的 API 地址。',
+    );
+    expect(textTranslationHint(state, { ...profile, modelId: '' })).toBe('请输入模型 ID。');
+    expect(textTranslationHint(state, profile)).toBe('');
+    expect(state.canRetry).toBe(false);
+    expect(dependencies.translate).not.toHaveBeenCalled();
+  });
+  it('keeps service details out of the first hint and preserves retry while configuration changes', async () => {
+    const { controller, dependencies, profile } = fixture();
+    dependencies.translate.mockRejectedValueOnce(
+      new Error('network offline private server detail'),
+    );
+    controller.update({ input: 'draft' });
+    await controller.submit(profile);
+    const invalid = { ...profile, modelId: '' };
+    await controller.retry(invalid);
+    const state = controller.getSnapshot();
+    expect(textTranslationHint(state, invalid)).toBe('请输入模型 ID。');
+    expect(textTranslationHint(state, profile)).toBe('请检查网络连接，恢复后可重试。');
+    expect(state.canRetry).toBe(true);
+    await controller.retry(profile);
+    expect(controller.getSnapshot().result).toBe('Hello');
+  });
   it.each([
     [2_000, 45_000],
     [2_001, 120_000],

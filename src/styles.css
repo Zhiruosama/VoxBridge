@@ -3003,9 +3003,13 @@ input[type='range']:focus-visible::-moz-range-thumb {
   overflow-wrap: anywhere;
 }
 .text-translation-error {
-  margin-top: 16px;
+  margin-bottom: 12px;
   color: var(--danger);
   overflow-wrap: anywhere;
+}
+.text-translation-error .recovery-actions {
+  align-items: center;
+  margin: 0;
 }
 @media (max-width: 850px) {
   .text-translation {

@@ -1,10 +1,10 @@
 import type { TextTools } from '../hooks/useTextTools';
-import { recoveryHint } from '../core/operation-feedback';
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { textSplitRatio, textSplitStorageKey } from '../core/text-translation-layout';
 import { ArrowRight, Check, Copy, LoaderCircle, Settings2, X } from 'lucide-react';
 import {
   textTranslationLanguages,
+  textTranslationHint,
   textTranslationLimitError,
   textTranslationSubmitKey,
   type TextTranslationController,
@@ -78,6 +78,11 @@ export default function TextTranslation({
   const submit = tools.translate;
   const selection = tools.selection;
   const inputTooLong = state.error === textTranslationLimitError;
+  const hint = textTranslationHint(state, profile);
+  const alert = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (hint) alert.current?.scrollIntoView({ block: 'nearest' });
+  }, [hint]);
   return (
     <section
       className="text-translation"
@@ -166,6 +171,25 @@ export default function TextTranslation({
         )}
         {tools.message && <p role="status">{t(tools.message)}</p>}
       </div>
+      {hint && (
+        <div ref={alert} className="text-translation-error" role="alert">
+          <div className="recovery-actions">
+            <p>{t(hint)}</p>
+            {state.canRetry && (
+              <button disabled={state.busy} onClick={() => void controller.retry(profile)}>
+                {t('重试上一条')}
+              </button>
+            )}
+            {!inputTooLong && <button onClick={onSettings}>{t('配置文字翻译')}</button>}
+          </div>
+          {state.canRetry && (
+            <details>
+              <summary>{t('错误详情')}</summary>
+              <p>{t(state.error)}</p>
+            </details>
+          )}
+        </div>
+      )}
       <div
         ref={panels}
         className={`text-translation-panels${dragging ? ' is-resizing' : ''}`}
@@ -299,27 +323,6 @@ export default function TextTranslation({
           >
             {state.result || t('译文将显示在这里')}
           </div>
-          {state.error && (
-            <div className="text-translation-error" role="alert">
-              <p>{t(inputTooLong ? state.error : recoveryHint(state.error))}</p>
-              {!inputTooLong && (
-                <>
-                  <div className="recovery-actions">
-                    {state.canRetry && (
-                      <button disabled={state.busy} onClick={() => void controller.retry(profile)}>
-                        {t('重试上一条')}
-                      </button>
-                    )}
-                    <button onClick={onSettings}>{t('翻译设置')}</button>
-                  </div>
-                  <details>
-                    <summary>{t('错误详情')}</summary>
-                    <p>{t(state.error)}</p>
-                  </details>
-                </>
-              )}
-            </div>
-          )}
           <div className="text-translation-footer" role="status">
             {state.busy ? (
               <span className="text-translation-progress">

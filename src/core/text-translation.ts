@@ -3,6 +3,7 @@ import { errorKind } from './diagnostics';
 import { RequestTask } from './request-task';
 import type { ProviderProfile } from './types';
 import { validateProfile } from './settings';
+import { recoveryHint } from './operation-feedback';
 
 type Dependencies = Pick<typeof import('../bridge'), 'translate' | 'cancelTranslation'>;
 export const textTranslationLanguages = [
@@ -43,6 +44,18 @@ export interface TextTranslationState {
   canRetry: boolean;
   startedAt: number;
   timeoutMs: number;
+}
+
+function profileError(profile: ProviderProfile) {
+  return profile.stage !== 'translation' ? '请选择文字翻译服务。' : validateProfile(profile);
+}
+
+/** Only local validation is safe to surface verbatim in the floating window. */
+export function textTranslationHint(state: TextTranslationState, profile: ProviderProfile) {
+  if (!state.error) return '';
+  if (!state.canRetry && state.error === textTranslationLimitError) return state.error;
+  // Recheck on return from settings, without submitting anything automatically.
+  return profileError(profile) ?? (state.canRetry ? recoveryHint(state.error) : '');
 }
 
 /** Session-only text tool; deliberately has no audio or speech dependencies. */
@@ -128,11 +141,13 @@ export class TextTranslationController {
     }
     const invalid = exceedsTextTranslationLimit(text)
       ? textTranslationLimitError
-      : profile.stage !== 'translation'
-        ? '请选择文字翻译服务。'
-        : validateProfile(profile);
+      : profileError(profile);
     if (invalid) {
-      this.set({ error: invalid });
+      // A retry still owns the failed snapshot. Its hint reflects the current profile.
+      if (!previous) {
+        this.failed = null;
+        this.set({ error: invalid, canRetry: false });
+      }
       return;
     }
     const request = crypto.randomUUID();
