@@ -79,6 +79,10 @@ pub enum VoiceRequest {
         id: String,
     },
     Discard,
+    EditorDraft {
+        revision: u64,
+        text: String,
+    },
     Send {
         text: String,
         #[serde(default, rename = "requestId")]
@@ -165,6 +169,11 @@ fn validate_request(label: &str, request: &VoiceRequest) -> Result<(), String> {
         return Err("此操作仅限字幕窗。".into());
     }
     match request {
+        VoiceRequest::EditorDraft { revision, text }
+            if !(1..=9_007_199_254_740_991).contains(revision) || text.chars().count() > 6000 =>
+        {
+            return Err("悬浮窗草稿无效。".into())
+        }
         VoiceRequest::TogglePlayback { id }
         | VoiceRequest::QueueCancel { id }
         | VoiceRequest::QueueRetry { id }
@@ -276,6 +285,23 @@ mod tests {
                 request_id: Some(id.into()),
             };
             assert!(validate_request("subtitle", &request).is_err());
+        }
+    }
+    #[test]
+    fn editor_drafts_accept_clears_and_reject_unbounded_or_untrusted_updates() {
+        for (revision, size, valid) in [
+            (1, 0, true),
+            (2, 6000, true),
+            (3, 6001, false),
+            (0, 1, false),
+            (9_007_199_254_740_992_u64, 1, false),
+        ] {
+            let data = serde_json::json!({
+                "action": "editorDraft", "revision": revision, "text": "文".repeat(size)
+            });
+            let request: VoiceRequest = serde_json::from_value(data).unwrap();
+            assert_eq!(validate_request("subtitle", &request).is_ok(), valid);
+            assert!(validate_request("main", &request).is_err());
         }
     }
     #[test]

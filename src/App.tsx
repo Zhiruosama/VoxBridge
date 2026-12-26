@@ -1,6 +1,7 @@
 import AsrLanguageSelect from './components/AsrLanguageSelect';
 import { SpeechConversation } from './core/speech-plan';
 import MacWindowChrome from './components/MacWindowChrome';
+import { OverlayEditorDraft } from './core/overlay-voice';
 import { automaticUpdateBlocker } from './core/app-update';
 import { clearUpdateDrafts, readUpdateDrafts, saveUpdateDrafts } from './core/update-drafts';
 import TextTranslation from './components/TextTranslation';
@@ -289,12 +290,13 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
   const activeSpeech = queueView.items.find((item) => item.active);
   const [unsavedKey, setUnsavedKey] = useState(false);
   const updateBlocked = useRef<boolean | string>(true);
-  const automaticUpdateBlocked = useRef<false | string>(false);
+  const automaticUpdateBlocked = useRef<() => false | string>(() => false);
+  const [overlayEditor] = useState(() => new OverlayEditorDraft());
   const prepareUpdate = useRef(() => {});
   useEffect(() => {
     if (!desktop) return;
     appUpdates.blocked = (automatic) =>
-      updateBlocked.current || (automatic ? automaticUpdateBlocked.current : false);
+      updateBlocked.current || (automatic ? automaticUpdateBlocked.current() : false);
     appUpdates.setAutomatic(initial.settings.automaticUpdates);
     appUpdates.beforeInstall = () => prepareUpdate.current();
     appUpdates.installFailed = clearUpdateDrafts;
@@ -366,12 +368,13 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
   const [overlayDraft, setOverlayDraft] = useState(updateDrafts?.overlay ?? '');
   const [overlaySubmission, setOverlaySubmission] =
     useState<import('./core/types').OverlayVoiceState['submission']>(null);
-  automaticUpdateBlocked.current = automaticUpdateBlocker(
-    textTools.watching,
-    text,
-    overlayDraft,
-    textTranslation.getSnapshot().input,
-  );
+  automaticUpdateBlocked.current = () =>
+    automaticUpdateBlocker(
+      textTools.watching,
+      text,
+      overlayEditor.current(overlayDraft),
+      textTranslation.getSnapshot().input,
+    );
   updateBlocked.current = settingsBusy
     ? '设置正在保存，请完成后再更新。'
     : listenPhase !== 'idle'
@@ -389,7 +392,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     const { input, source, target, result, resultTarget } = textTranslation.getSnapshot();
     saveUpdateDrafts({
       main: text,
-      overlay: overlayDraft,
+      overlay: overlayEditor.current(overlayDraft),
       translation: { input, source, target, result, resultTarget },
     });
     textTools.changeWatching(false);
@@ -534,6 +537,10 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     };
   }, []);
   overlayActionsRef.current = (request) => {
+    if (request.action === 'editorDraft') {
+      overlayEditor.edit(request);
+      return;
+    }
     if (request.action === 'discard') {
       setOverlayDraft('');
       setOverlayVoiceError('');
@@ -1059,6 +1066,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
       if (origin === 'overlay') {
         if (Array.from(result.text).length > 6000)
           throw new Error('识别内容过长，请缩短录音后重试。');
+        overlayEditor.startDictation();
         setOverlayDraft(result.text);
         voiceRef.current = null;
         setVoice(null);

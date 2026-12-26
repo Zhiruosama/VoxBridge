@@ -281,6 +281,7 @@ export type OverlayVoiceRequest =
   | { action: 'start' | 'finish' | 'cancel' | 'stop' | 'discard' }
   | { action: 'togglePlayback'; id: string }
   | { action: 'send'; text: string; requestId?: string }
+  | { action: 'editorDraft'; revision: number; text: string }
   | { action: 'subtitleContent'; bilingual: boolean }
   | { action: 'speed'; speed: number }
   | { action: 'sendVolume'; volume: number }

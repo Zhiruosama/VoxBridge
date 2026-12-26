@@ -41,6 +41,24 @@ export function shouldReviewOverlayDraft(
   return (voice.mode === 'dictate' && previous !== voice.draft) || !!voice.error;
 }
 
+// This mirror is only for the update guard and restart backup. Publishing it
+// back as a dictation would overwrite edits while the user is still typing.
+export class OverlayEditorDraft {
+  private revision = 0;
+  private text: string | undefined;
+  edit({ revision, text }: { revision: number; text: string }) {
+    if (revision <= this.revision) return;
+    this.revision = revision;
+    this.text = text;
+  }
+  startDictation() {
+    this.text = undefined;
+  }
+  current(dictation: string) {
+    return this.text ?? dictation;
+  }
+}
+
 // A delayed send acknowledgement must not replace the user's next message.
 export function reconcileOverlayDraft(
   local: string,

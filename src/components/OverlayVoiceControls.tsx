@@ -39,6 +39,13 @@ export default function OverlayVoiceControls({
   const remoteDraftRef = useRef('');
   const sentRef = useRef<string | null>(null);
   const draftRevision = useRef(0);
+  const editSequence = useRef(Date.now() * 1000);
+  function syncDraft(text: string) {
+    const revision = ++editSequence.current;
+    void overlayVoiceAction({ action: 'editorDraft', revision, text }).catch((failure) => {
+      if (editSequence.current === revision) setError(String(failure));
+    });
+  }
   const submittedRef = useRef<{ id: string; text: string; revision: number } | null>(null);
   useEffect(() => {
     const previous = remoteDraftRef.current;
@@ -64,6 +71,7 @@ export default function OverlayVoiceControls({
     setDraft((current) =>
       acknowledgeOverlayDraft(current, draftRevision.current, submitted, acknowledgement.accepted),
     );
+    if (acknowledgement.accepted && submitted.revision === draftRevision.current) syncDraft('');
     setError(acknowledgement.accepted ? '' : acknowledgement.error);
     submittedRef.current = null;
     setSending(false);
@@ -151,6 +159,7 @@ export default function OverlayVoiceControls({
   function editDraft(value: string) {
     draftRevision.current++;
     setDraft(value);
+    syncDraft(value);
     if (!value.trim() && voice.draft.trim()) void request({ action: 'discard' });
   }
   const idle = voice.phase === 'idle';
