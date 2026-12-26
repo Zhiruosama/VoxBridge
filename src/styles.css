@@ -3283,6 +3283,16 @@ input[type='range']:focus-visible::-moz-range-thumb {
 }
 
 /* Paragraphs reuse immutable member spans; each translation retains its own slot. */
+.caption-group .caption-backchannel {
+  font-size: 0.9em;
+  font-weight: 400;
+  opacity: 0.8;
+}
+@media (prefers-contrast: more) {
+  .caption-group .caption-backchannel {
+    opacity: 1;
+  }
+}
 .caption-inline-status {
   display: inline;
   margin-inline: 0.4em;

@@ -8,6 +8,12 @@ export type ParagraphIdentity = Pick<
 
 const leadIn = /^(?:i mean|what i mean is|i meant|我是说|我的意思是|我想说)[.,，。…\s]*$/iu;
 
+export function isBackchannel(source: string) {
+  return /^(?:yeah(?:,? yeah)?|yep|yup|uh[- ]huh|mm[- ]?hm+|oh|mhm|嗯{1,4}|哦{1,4}|噢{1,4}|哈{2,6})[.。…]*$/iu.test(
+    source.trim(),
+  );
+}
+
 // Start times approximate turn spacing, not silence. Only apply the short
 // window to brief fragments so a long clause can still take its continuation.
 function continuesThought(previous: Segment, source: string, startMs?: number) {
@@ -42,7 +48,8 @@ export function assignParagraph(
     previous.speaker === speaker &&
     previous.paragraphId &&
     continuesThought(previous, source, startMs) &&
-    (previous.paragraphSize ?? 1) < 3 &&
+    (previous.paragraphSize ?? 1) <
+      (isBackchannel(previous.source) && isBackchannel(source) ? 6 : 3) &&
     (previous.paragraphCharacters ?? 0) + characters <= limit;
   return {
     recognitionGroup: group,

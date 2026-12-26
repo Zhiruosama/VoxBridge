@@ -4,6 +4,7 @@ import {
   captionGroups,
   captionSeparator,
   connectFragment,
+  isBackchannel,
   type CaptionLayout,
   type CaptionMember,
 } from '../core/caption-layout';
@@ -96,13 +97,19 @@ const CaptionGroup = memo(function CaptionGroup({ lines, layout, scope, content 
         kind === 'translation' && !line.translation && (line.final || content === 'translation');
       if (!value && !pending) return null;
       const separator = captionSeparator(previous, value);
+      const repeated =
+        index > 0 && isBackchannel(lines[index - 1].source) && isBackchannel(line.source);
       if (value) previous = value;
       return (
         <span
           key={line.segmentId}
           data-caption-id={kind === 'source' || !hasSource(line) ? line.segmentId : undefined}
           className={
-            !line.translation && kind === 'translation' ? 'caption-untranslated' : undefined
+            !line.translation && kind === 'translation'
+              ? 'caption-untranslated'
+              : repeated
+                ? 'caption-backchannel'
+                : undefined
           }
         >
           {separator}

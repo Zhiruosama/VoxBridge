@@ -6,6 +6,7 @@ import {
   assignParagraph,
   captionGroups,
   captionSeparator,
+  isBackchannel,
   workspaceCaptions,
 } from './caption-layout';
 import { appendExpression, applyTranscript, applyTranslation } from './session';
@@ -37,6 +38,27 @@ function three() {
 const lines = (state: Session) => workspaceCaptions(state.segments, defaults.captionColors);
 
 describe('caption display projection', () => {
+  it('compresses consecutive acknowledgments and keeps corrections, questions and failures prominent', () => {
+    let state: Session = { id: 'chat', segments: [] };
+    for (const [i, text] of ['Yeah.', 'Uh-huh.', '嗯嗯。', 'Oh.', 'Wait.', 'No.'].entries()) {
+      state = add(state, String(i), text);
+      if (i !== 3) state = applyTranslation(state, 'chat', String(i), 1, 'reply ' + i);
+    }
+    for (const word of ['Wait.', 'No.', 'Yeah?', 'Oh!', 'Yeah, but no.', '嗯？', 'Oh 12'])
+      expect(isBackchannel(word)).toBe(false);
+    const members = lines(state);
+    expect(captionGroups(members, 'paragraph').map((g) => g.members.length)).toEqual([4, 2]);
+    for (const scope of ['workspace', 'overlay'] as const) {
+      const render = (layout: 'sentence' | 'paragraph') =>
+        renderToStaticMarkup(createElement(CaptionFeed, { lines: members, scope, layout }));
+      const html = render('paragraph');
+      expect(html.match(/caption-backchannel/g)).toHaveLength(5);
+      expect(html).toContain('翻译中…');
+      expect(html.match(/data-caption-id=/g)).toHaveLength(6);
+      expect(render('sentence')).not.toContain('caption-backchannel');
+    }
+  });
+
   it('keeps a short lead-in with its continuation without joining questions or distant turns', () => {
     let state: Session = { id: 'chat', segments: [] };
     for (const [i, text] of [
