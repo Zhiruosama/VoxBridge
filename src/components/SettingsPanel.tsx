@@ -137,9 +137,18 @@ export default function SettingsPanel({
           .find((item) => item.textContent === t(row))
           ?.closest<HTMLElement>('.preference-row')) ||
       sectionHeading;
-    if (heading) heading.tabIndex = -1;
-    heading?.scrollIntoView({ block: 'start' });
-    heading?.focus({ preventScroll: true });
+    if (!heading) return;
+    const field =
+      anchor === 'credential-heading'
+        ? sectionHeading
+            ?.closest('section')
+            ?.querySelector<HTMLElement>('input[type="password"]:enabled')
+        : anchor === 'connection-heading' && row
+          ? heading.querySelector<HTMLElement>('input:enabled, [role="combobox"]:enabled')
+          : null;
+    if (!field) heading.tabIndex = -1;
+    heading.scrollIntoView({ block: field ? 'center' : 'start' });
+    (field ?? heading).focus({ preventScroll: true });
   }, [focusSection]);
   async function refreshDevices() {
     setRefreshing(true);

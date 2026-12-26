@@ -1407,7 +1407,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
               controller={textTranslation}
               tools={textTools}
               settings={settings}
-              onSettings={() => openSettings('translation')}
+              onSettings={(anchor) => openSettings('translation', anchor)}
             />
           )}
           {page === 'settings' && (

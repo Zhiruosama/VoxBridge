@@ -14,3 +14,11 @@ export function configurationSection(message: string): ConfigurationSection | nu
     return 'general';
   return null;
 }
+
+export function translationSettingsAnchor(error: string) {
+  if (/地址|HTTPS|WSS/.test(error)) return 'connection-heading/API 地址';
+  if (error === '请输入模型 ID。') return 'connection-heading/模型';
+  if (/密钥|认证|API Key/i.test(error)) return 'credential-heading';
+  if (error.startsWith('前置 Prompt')) return 'translation-prompt-heading';
+  return 'connection-heading';
+}

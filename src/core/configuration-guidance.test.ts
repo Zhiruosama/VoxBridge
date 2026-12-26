@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { configurationSection } from './configuration-guidance';
+import { configurationSection, translationSettingsAnchor } from './configuration-guidance';
 
 describe('configuration shortcuts', () => {
   it('points service validation to the corresponding settings section', () => {
@@ -8,6 +8,15 @@ describe('configuration shortcuts', () => {
       'translation',
     );
     expect(configurationSection('请到设置页完善语音识别服务。')).toBe('asr');
+  });
+  it('locates the actionable setting from translation errors', () => {
+    expect(translationSettingsAnchor('请输入 API 地址。')).toBe('connection-heading/API 地址');
+    expect(translationSettingsAnchor('远程服务请使用 HTTPS / WSS。')).toBe(
+      'connection-heading/API 地址',
+    );
+    expect(translationSettingsAnchor('请输入模型 ID。')).toBe('connection-heading/模型');
+    expect(translationSettingsAnchor('认证失败，请检查密钥。')).toBe('credential-heading');
+    expect(translationSettingsAnchor('请求超时。')).toBe('connection-heading');
   });
   it('links device recovery to audio settings without guessing generic service errors', () => {
     expect(configurationSection('输出设备已断开，请刷新并重新选择。')).toBe('general');

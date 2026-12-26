@@ -9,6 +9,7 @@ import {
   textTranslationSubmitKey,
   type TextTranslationController,
 } from '../core/text-translation';
+import { translationSettingsAnchor } from '../core/configuration-guidance';
 import { translationRequestProfile } from '../core/settings';
 import { usesBuiltinProfileName } from '../core/provider-presets';
 import type { Settings } from '../core/types';
@@ -24,7 +25,7 @@ export default function TextTranslation({
   controller: TextTranslationController;
   tools: TextTools;
   settings: Settings;
-  onSettings: () => void;
+  onSettings: (anchor?: string) => void;
 }) {
   const [ratio, setRatio] = useState(() => {
     try {
@@ -105,7 +106,7 @@ export default function TextTranslation({
             onChange={(target) => controller.update({ target })}
           />
         </div>
-        <button className="subtle" onClick={onSettings}>
+        <button className="subtle" onClick={() => onSettings()}>
           <Settings2 size={14} aria-hidden="true" />
           {t('翻译设置')}
         </button>
@@ -180,7 +181,15 @@ export default function TextTranslation({
                 {t('重试上一条')}
               </button>
             )}
-            {!inputTooLong && <button onClick={onSettings}>{t('配置文字翻译')}</button>}
+            {!inputTooLong && (
+              <button
+                onClick={() =>
+                  onSettings(translationSettingsAnchor(state.canRetry ? state.error : hint))
+                }
+              >
+                {t('配置文字翻译')}
+              </button>
+            )}
           </div>
           {state.canRetry && (
             <details>
