@@ -26,6 +26,12 @@ export function exceedsTextTranslationLimit(text: string): boolean {
   return [...text].length > textTranslationLimit;
 }
 
+// Match providers.rs LONG_TEXT_TIMEOUT and SHORT_TRANSLATION_LIMIT.
+// Rust counts Unicode scalar values, including each surrogate pair as one.
+function translationTimeoutMs(text: string) {
+  return [...text].length > 2_000 ? 120_000 : 45_000;
+}
+
 export interface TextTranslationState {
   input: string;
   source: string;
@@ -36,6 +42,7 @@ export interface TextTranslationState {
   error: string;
   canRetry: boolean;
   startedAt: number;
+  timeoutMs: number;
 }
 
 /** Session-only text tool; deliberately has no audio or speech dependencies. */
@@ -60,6 +67,7 @@ export class TextTranslationController {
       error: '',
       canRetry: false,
       startedAt: 0,
+      timeoutMs: 0,
       ...draft,
     };
   }
@@ -95,7 +103,7 @@ export class TextTranslationController {
     this.request = null;
     this.task?.cancel();
     this.task = null;
-    this.set({ busy: false, startedAt: 0 });
+    this.set({ busy: false, startedAt: 0, timeoutMs: 0 });
   };
   clear = () => {
     this.cancel();
@@ -131,20 +139,23 @@ export class TextTranslationController {
     this.request = request;
     const task = new RequestTask(() => this.dependencies.cancelTranslation(request));
     this.task = task;
-    this.set({ busy: true, error: '', canRetry: false, startedAt: Date.now() });
+    const timeoutMs = translationTimeoutMs(text);
+    this.set({ busy: true, error: '', canRetry: false, startedAt: Date.now(), timeoutMs });
     try {
       const result =
         source === target
           ? text
-          : await task.run(() =>
-              this.dependencies.translate(
-                structuredClone(profile),
-                text,
-                source,
-                target,
-                request,
-                'text-tool',
-              ),
+          : await task.run(
+              () =>
+                this.dependencies.translate(
+                  structuredClone(profile),
+                  text,
+                  source,
+                  target,
+                  request,
+                  'text-tool',
+                ),
+              timeoutMs,
             );
       if (this.request !== request) return;
       if (!result.trim()) throw new Error('翻译服务未返回有效译文，请重试或更换模型。');
@@ -160,7 +171,7 @@ export class TextTranslationController {
       if (this.request === request) {
         this.request = null;
         this.task = null;
-        this.set({ busy: false, startedAt: 0 });
+        this.set({ busy: false, startedAt: 0, timeoutMs: 0 });
       }
     }
   }

@@ -324,7 +324,8 @@ export default function TextTranslation({
             {state.busy ? (
               <span className="text-translation-progress">
                 <LoaderCircle size={14} className="status-spinner" />
-                {t(elapsed >= 10 ? '服务响应较慢，可取消后重试。' : '翻译中…')} · {elapsed}s
+                {t(elapsed >= 10 ? '服务响应较慢，可取消后重试。' : '翻译中…')} ·{' '}
+                {t('已等待 {0} 秒，最多 {1} 秒', elapsed, state.timeoutMs / 1000)}
               </span>
             ) : (
               <span>{usesBuiltinProfileName(profile) ? t(profile.name) : profile.name}</span>

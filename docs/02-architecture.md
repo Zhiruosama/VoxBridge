@@ -123,6 +123,6 @@ Mac 提供 Apple Silicon / macOS 14.2+ 安装包，尚未 Developer ID 签名或
 
 [`TextTranslationController`](../src/core/text-translation.ts) 只依赖翻译与取消接口，草稿、目标和结果保存在 App 持有的会话状态中；切页保留，退出释放。重试保存失败请求快照，并读取当前服务配置，不覆盖新的草稿。
 
-[`RequestTask`](../src/core/request-task.ts) 为独立文本翻译和服务测试提供本地截止与取消，不等待服务确认后才解锁界面。翻译为 45 秒，服务测试为 30 秒；此截止不用于正在播放的语音。迟到结果通过请求标识隔离。
+[`RequestTask`](../src/core/request-task.ts) 为独立文本翻译和服务测试提供本地截止与取消，不等待服务确认后才解锁界面。文本页按提交时去除首尾空白的原文计时，2,000 字符以内为 45 秒，超过 2,000 字符为 120 秒。服务测试为 30 秒。此截止不用于正在播放的语音。迟到结果通过请求标识隔离。
 
 [`ServiceCheck`](../src/components/ServiceCheck.tsx) 与 [`probeService`](../src/core/service-probe.ts) 只由用户主动启动。翻译发送短文本；合成只准备临时音频并丢弃，不调用播放；ASR 仅检查配置和密钥并引导音频诊断。取消或切换配置时清理请求，检查密钥期间取消不能再发起后续付费调用。

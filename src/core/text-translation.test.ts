@@ -165,6 +165,64 @@ describe('text translation Enter behavior', () => {
 });
 
 describe('text translation recovery', () => {
+  it.each([
+    [2_000, 45_000],
+    [2_001, 120_000],
+    [10_000, 120_000],
+  ])(
+    'uses the submitted Unicode length (%i) for the deadline and ignores late responses',
+    async (length, deadline) => {
+      vi.useFakeTimers();
+      try {
+        const { controller, dependencies, profile } = fixture();
+        const pending = deferred();
+        dependencies.translate.mockReturnValueOnce(pending.promise);
+        controller.update({ input: '  ' + '🌍'.repeat(length) + '  ' });
+        const request = controller.submit(profile);
+        controller.update({ input: 'a different draft' });
+        await vi.advanceTimersByTimeAsync(deadline - 1);
+        expect(controller.getSnapshot()).toMatchObject({ busy: true, timeoutMs: deadline });
+        await vi.advanceTimersByTimeAsync(1);
+        await request;
+        expect(dependencies.cancelTranslation).toHaveBeenCalledOnce();
+        expect(controller.getSnapshot()).toMatchObject({ busy: false, canRetry: true });
+        await controller.submit(profile);
+        pending.resolve('late');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(controller.getSnapshot().result).toBe('Hello');
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+  it('accepts a long response at 60 seconds and still supports manual cancellation', async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, dependencies, profile } = fixture();
+      const pending = deferred();
+      dependencies.translate.mockReturnValueOnce(pending.promise);
+      controller.update({ input: '文'.repeat(2_001) });
+      const request = controller.submit(profile);
+      await vi.advanceTimersByTimeAsync(60_000);
+      pending.resolve('long result');
+      await request;
+      expect(controller.getSnapshot().result).toBe('long result');
+      expect(dependencies.cancelTranslation).not.toHaveBeenCalled();
+      dependencies.translate.mockReturnValueOnce(new Promise(() => {}));
+      const next = controller.submit(profile);
+      controller.cancel();
+      await next;
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(dependencies.cancelTranslation).toHaveBeenCalledOnce();
+      expect(controller.getSnapshot()).toMatchObject({
+        result: 'long result',
+        busy: false,
+        error: '',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('retries the failed snapshot with current credentials without overwriting a newer draft', async () => {
     const { controller, dependencies, profile } = fixture();
     dependencies.translate.mockRejectedValueOnce(new Error('network offline'));

@@ -362,6 +362,7 @@
   "翻译": "Translate",
   "翻译中": "Translating",
   "翻译中…": "Translating…",
+  "已等待 {0} 秒，最多 {1} 秒": "{0}s elapsed, {1}s maximum",
   "翻译前置 Prompt": "Translation instructions",
   "翻译后输出": "Translate and speak",
   "翻译思考模式": "Translation thinking mode",
