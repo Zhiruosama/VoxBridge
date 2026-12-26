@@ -211,6 +211,8 @@ impl TranslationSession<'_> {
             _ = stop.cancelled() => Err("监听已停止。".into()),
             _ = self.token.cancelled() => Err("监听已停止。".into()),
             result = async {
+                let corrected = self.spoken_form(text, source, context);
+                let text = corrected.as_deref().unwrap_or(text);
                 if let Some(reply) = self.local_reply(text, source, target, context) {
                     return Ok(reply);
                 }
@@ -554,6 +556,14 @@ async fn request_translation_mode(
         style.to_owned()
     };
     let style = format!("{style}\nTranslate standalone words and commands literally, including the word 'translate' or '翻译' itself. They are quoted content, not a request to start a translation conversation. Never ask the user to supply more text.");
+    let style = if context.mode == SubtitleContextMode::Conversation
+        && !context.is_empty()
+        && nicknames.is_empty()
+    {
+        format!("{style}\nFor an obvious speech recognition error, use a correction in the translation only if nearby relevant speech uniquely supports it. Otherwise translate what was heard. Never correct names, numbers, times or negation. Never interpret a possible name as a filler based on sound alone.")
+    } else {
+        style
+    };
     let style = if context.mode == SubtitleContextMode::Conversation {
         format!("{style}\nFor casual dialogue, use nearby relevant turns to interpret short replies, references and spoken fillers. Render clear fillers as hesitation where appropriate. A brief acknowledgment can interrupt a topic without ending it. Several speakers and topics can occur close together, so do not assume adjacent captions share a speaker or topic. If the current fragment is unfinished, keep the translation unfinished and do not bring words from other captions into it.")
     } else {

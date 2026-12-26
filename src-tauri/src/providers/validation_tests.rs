@@ -693,6 +693,8 @@ async fn custom_prompt_reaches_requests_and_survives_context_and_validation_retr
         let system = request["messages"][0]["content"].as_str().unwrap();
         assert!(system.starts_with(style));
         assert!(system.contains("For casual dialogue"));
+        assert!(system.contains("nearby relevant speech uniquely supports it"));
+        assert!(system.contains("Never correct names, numbers, times or negation"));
         assert!(system.contains("keep the translation unfinished"));
         assert!(system.contains("Translate ONLY currentText"));
         assert!(!system.contains("SECRET_MARKER"));
