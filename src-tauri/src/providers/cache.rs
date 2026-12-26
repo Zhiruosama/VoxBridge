@@ -76,17 +76,18 @@ impl ReplyCache {
         let mut entries = self.0.lock().unwrap();
         // A delayed request should not block a later repetition. Callers already
         // awaiting it still own their Arc when it is removed from this deque.
-        entries.retain(|entry| {
-            let age = entry.created.elapsed();
-            age < JOIN_WINDOW || (entry.value.initialized() && age < LIFETIME)
-        });
-        if let Some(entry) = entries.iter().find(|entry| {
+        entries.retain(|entry| entry.created.elapsed() < LIFETIME);
+        if let Some(index) = entries.iter().position(|entry| {
             entry.text == text
                 && entry.source == source
                 && entry.target == target
                 && entry.mode == mode
         }) {
-            return entry.value.clone();
+            let entry = &entries[index];
+            if entry.value.initialized() || entry.created.elapsed() < JOIN_WINDOW {
+                return entry.value.clone();
+            }
+            entries.remove(index);
         }
         if entries.len() >= LIMIT {
             entries.pop_front();
@@ -107,6 +108,18 @@ impl ReplyCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn unrelated_lookup_does_not_evict_an_unfinished_translation() {
+        let cache = ReplyCache::default();
+        let slot =
+            |text: &str| cache.slot(text, "英语", "简体中文", SubtitleContextMode::Conversation);
+        let first = slot("Thanks.");
+        tokio::time::advance(JOIN_WINDOW).await;
+        let _other = slot("Good game.");
+        first.set("谢谢。".into()).unwrap();
+        assert_eq!(slot("Thanks.").get().map(String::as_str), Some("谢谢。"));
+    }
 
     #[tokio::test(start_paused = true)]
     async fn bounded_slots_separate_languages_and_modes_and_expire() {
