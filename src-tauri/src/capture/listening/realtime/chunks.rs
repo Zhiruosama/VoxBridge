@@ -219,9 +219,10 @@ fn dangling(text: &str) -> bool {
                 .all(|c| c.is_ascii_digit() || c == '.' || c == ','))
 }
 
-fn cut_at(text: &str, stable: usize, elapsed: u64, _final_text: bool) -> Option<usize> {
+fn cut_at(text: &str, stable: usize, elapsed: u64, final_text: bool) -> Option<usize> {
     let chars: Vec<_> = text.char_indices().collect();
     let cjk_text = chars.iter().filter(|(_, c)| cjk(*c)).count() > chars.len() / 3;
+    let early = if cjk_text { 16 } else { 48 };
     let soft = if cjk_text { 40 } else { 120 };
     let hard = if cjk_text { 80 } else { 260 };
     let mut clause = None;
@@ -247,10 +248,30 @@ fn cut_at(text: &str, stable: usize, elapsed: u64, _final_text: bool) -> Option<
         if strong && n >= 3 && !dangling(prefix) {
             return Some(end);
         }
+        // Publish a stable clause while the speaker is still talking. Require
+        // an observed continuation, not just a trailing provisional comma.
+        let numeric_separator = matches!(c, ',' | ':')
+            && n > 0
+            && chars[n - 1].1.is_ascii_digit()
+            && chars
+                .get(n + 1)
+                .is_some_and(|(_, next)| next.is_ascii_digit());
+        if !final_text
+            && n >= early
+            && elapsed >= 1800
+            && end <= stable
+            && matches!(c, ',' | '，')
+            && !numeric_separator
+            && !text[end..].trim().is_empty()
+            && !dangling(prefix)
+        {
+            return Some(end);
+        }
         if c.is_whitespace() && !dangling(prefix) && n >= soft {
             word_boundary = Some(end);
         }
         if n >= soft
+            && !numeric_separator
             && (matches!(c, ',' | '，' | '、' | ':' | '：')
                 || c.is_whitespace()
                     && ["and ", "but ", "while ", "although ", "because ", "so "]

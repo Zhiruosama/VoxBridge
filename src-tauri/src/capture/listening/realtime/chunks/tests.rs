@@ -11,6 +11,44 @@ fn input(revision: u32, text: &str, final_text: bool) -> Sentence {
 }
 
 #[test]
+fn stable_mid_sentence_clause_arrives_before_the_rest_and_can_be_corrected() {
+    let mut chunks = Chunks::default();
+    let lead = "If you guys are still playing when I get home around nine thirty,";
+    let start = chunks.push(input(1, lead, false), 0);
+    assert!(!start[0].final_text);
+    let update = chunks.push(
+        input(2, &format!("{lead} I'll hop on Discord"), false),
+        2200,
+    );
+    assert_eq!(update[0].text, lead);
+    assert!(update[0].final_text);
+    assert_eq!(update[0].id, start[0].id);
+    assert!(!update[1].final_text);
+    let final_text = format!(
+        "{} I'll hop on Discord tonight.",
+        lead.replace("nine", "ten")
+    );
+    let out = chunks.push(input(3, &final_text, true), 4100);
+    assert_eq!(out.len(), 2);
+    assert!(chunks.is_correction(&out[0]));
+    assert_eq!(out[0].id, start[0].id);
+    assert_eq!(out[1].id, update[1].id);
+    assert_eq!(format!("{} {}", out[0].text, out[1].text), final_text);
+}
+
+#[test]
+fn early_cut_requires_a_stable_boundary_and_preserves_amounts() {
+    let line = "如果我晚上九点半回家的时候你们还在玩，我就上线";
+    let split = line.find('，').unwrap() + '，'.len_utf8();
+    assert_eq!(cut_at(line, split, 1900, false), Some(split));
+    assert_eq!(cut_at(line, split - 1, 1900, false), None);
+    assert_eq!(cut_at(line, split, 800, false), None);
+    assert_eq!(cut_at(&line[..split], split, 1900, false), None);
+    let price = "If you sell the old monitor and the graphics card for $1,250 at 10:30";
+    assert_eq!(cut_at(price, price.len(), 2300, false), None);
+}
+
+#[test]
 fn completed_sentences_are_frozen_and_final_flushes_only_new_tail() {
     let mut chunks = Chunks::default();
     let first = chunks.push(
