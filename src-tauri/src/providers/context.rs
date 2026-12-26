@@ -29,7 +29,6 @@ pub(crate) struct TranslationContext {
 }
 
 impl TranslationContext {
-    #[cfg(test)]
     pub(crate) fn sources(&self) -> &[String] {
         &self.sources
     }

@@ -1,5 +1,6 @@
 mod context;
 mod prosody;
+mod replies;
 #[cfg(test)]
 pub(crate) use context::SUBTITLE_CONTEXT_CAPTIONS;
 pub(crate) use context::{
@@ -210,6 +211,9 @@ impl TranslationSession<'_> {
             _ = stop.cancelled() => Err("监听已停止。".into()),
             _ = self.token.cancelled() => Err("监听已停止。".into()),
             result = async {
+                if let Some(reply) = self.local_reply(text, source, target, context) {
+                    return Ok(reply);
+                }
                 for attempt in 0..=2 {
                     match request_translation_mode(self.url.clone(), self.key.clone(), &self.model, text, source, target, self.thinking, context, self.translation_prompt.as_deref(), None, &self.nicknames, TRANSLATION_TIMEOUT).await {
                         Err(error) if attempt < 2 && crate::recovery::transient(&error) => {
