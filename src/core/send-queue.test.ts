@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { SendQueue } from './send-queue';
-import { defaults } from './settings';
+import { defaults, profileFor } from './settings';
 import type { SpeechProgress } from './types';
 function deferred() {
   let resolve!: () => void;
@@ -73,6 +73,35 @@ function fixture() {
     translation,
   };
 }
+it('protects replacement keys from paused and retryable jobs targeting the old origin', async () => {
+  const f = fixture();
+  f.queue.pause();
+  const send = f.enqueue('frozen');
+  for (const stage of ['translation', 'tts'] as const) {
+    const profile = profileFor(f.settings, stage);
+    expect(f.queue.conflictsWithKey({ ...profile, baseUrl: profile.baseUrl + '/other' })).toBe(
+      false,
+    );
+    expect(
+      f.queue.conflictsWithKey({
+        ...profile,
+        id: 'unrelated',
+        baseUrl: 'https://elsewhere.example',
+      }),
+    ).toBe(false);
+    expect(f.queue.conflictsWithKey({ ...profile, baseUrl: 'https://elsewhere.example' })).toBe(
+      true,
+    );
+  }
+  const changed = { ...profileFor(f.settings, 'tts'), baseUrl: 'wss://elsewhere.example' };
+  f.deps.speak.mockRejectedValueOnce(new Error('failed'));
+  f.queue.resume();
+  await vi.waitFor(() => expect(f.queue.snapshot().items[0]?.status).toBe('failed'));
+  expect(f.queue.conflictsWithKey(changed)).toBe(true);
+  await f.queue.cancel('frozen');
+  await send;
+  expect(f.queue.conflictsWithKey(changed)).toBe(false);
+});
 it('deduplicates a draft in flight, admits parallel checks in click order and keeps origins independent', async () => {
   const f = fixture(),
     first = deferred();

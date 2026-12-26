@@ -1,4 +1,5 @@
 {
+  "发送队列中仍有任务使用此配置的旧地址。请先完成或移除这些任务，再保存新密钥。": "Queued messages still use the old address for this profile. Finish or remove them before saving the new key.",
   "请检查文字翻译服务密钥": "Check the text translation API key",
   "请检查语音识别服务密钥": "Check the speech recognition API key",
   "{0} · 服务和语言更改下次监听生效": "{0} · Service and language changes apply next session.",

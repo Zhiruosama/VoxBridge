@@ -73,6 +73,17 @@ export class SendQueue {
   get busy() {
     return this.jobs.some((job) => job.status !== 'failed');
   }
+  // Jobs freeze the endpoint, but native requests resolve the key by profile
+  // ID when they run. Paused and failed jobs can still use their old endpoint.
+  conflictsWithKey(profile: Settings['profiles'][number]) {
+    if (profile.stage === 'asr') return false;
+    return this.jobs.some(({ input }) => {
+      const queued = profileFor(input.settings, profile.stage);
+      if (queued.id !== profile.id || !queued.baseUrl.trim()) return false;
+      if (!profile.baseUrl.trim()) return true;
+      return new URL(queued.baseUrl).origin !== new URL(profile.baseUrl).origin;
+    });
+  }
   private get head() {
     return this.jobs.find((job) => job.status !== 'failed');
   }

@@ -854,7 +854,17 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
       return false;
     }
   }
-  async function savePanelSettings(next: Settings, changeCredential?: () => Promise<void>) {
+  async function savePanelSettings(
+    next: Settings,
+    changeCredential?: () => Promise<void>,
+    replacingKeyFor?: string,
+  ) {
+    const replacement = next.profiles.find((profile) => profile.id === replacingKeyFor);
+    if (replacement && sendQueue.conflictsWithKey(replacement)) {
+      throw new Error(
+        t('发送队列中仍有任务使用此配置的旧地址。请先完成或移除这些任务，再保存新密钥。'),
+      );
+    }
     const saved = await commitSettings(settings, next, configurePlaybackShortcut, changeCredential);
     setDraftSettings(saved);
     setSavedSettings(saved);

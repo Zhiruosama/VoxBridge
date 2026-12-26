@@ -87,7 +87,11 @@ export default function SettingsPanel({
   savedSettings: Settings;
   onDraftChange: Dispatch<SetStateAction<Settings>>;
   onAutomaticUpdatesChange: (enabled: boolean) => void;
-  onSave: (settings: Settings, changeCredential?: () => Promise<void>) => Promise<void>;
+  onSave: (
+    settings: Settings,
+    changeCredential?: () => Promise<void>,
+    replacingKeyFor?: string,
+  ) => Promise<void>;
   notify: (message: string) => void;
   onDiagnostics: () => void;
   onRefreshApplications: () => Promise<void>;
@@ -224,7 +228,7 @@ export default function SettingsPanel({
         : replacing || operation === 'key'
           ? () => setCredential(profile.id, secret)
           : undefined;
-    await onSave(approved, change);
+    await onSave(approved, change, replacing ? profile.id : undefined);
     return true;
   }
   async function saveKey(mode: 'saved' | 'clear' = 'saved') {
