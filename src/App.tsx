@@ -726,8 +726,9 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     }
     if (event.type === 'transcript') {
       if (event.final) conversation.current.remember(event.segmentId, 'remote', event.text);
-      const speaker = event.final ? listenEpochRef.current.speaker(event.speakerId) : undefined;
-      setSession((state) => applyTranscript(state, event, speaker));
+      const epoch = listenEpochRef.current;
+      const speaker = event.final ? epoch.speaker(event.speakerId) : undefined;
+      setSession((state) => applyTranscript(state, event, speaker, epoch.expectsSpeakers));
     } else if (event.type === 'translation') {
       setSession((state) =>
         applyTranslation(
@@ -784,7 +785,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     listeningRef.current = id;
     activeSubtitleContextMode.current = subtitleContextMode;
     listenStoppingRef.current = false;
-    listenEpochRef.current = new ListeningEpoch();
+    listenEpochRef.current = new ListeningEpoch(asrProfile.speakerLabels === true);
     captureSignalRef.current = new CaptureSignalMonitor();
     setListenPhase('starting');
     setRecovery(null);

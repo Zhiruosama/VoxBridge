@@ -2,6 +2,8 @@ import type { ListeningEvent } from './types';
 
 /** Network retries keep the session, but old capture / IPC events must not revive its old attempt. */
 export class ListeningEpoch {
+  constructor(readonly expectsSpeakers = false) {}
+
   private generation = 0;
   private started = false;
 

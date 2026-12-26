@@ -2,7 +2,12 @@ import { assignParagraph } from './caption-layout';
 import type { Session, TranscriptEvent } from './types';
 
 /** Only explicit provider-final corrections can revise a published caption. */
-export function applyTranscript(state: Session, event: TranscriptEvent, speaker?: number): Session {
+export function applyTranscript(
+  state: Session,
+  event: TranscriptEvent,
+  speaker?: number,
+  expectsSpeakers = false,
+): Session {
   if (!state.id || state.id !== event.sessionId) return state;
   const existing = state.segments.find((segment) => segment.id === event.segmentId);
   const correction = !!existing?.final && event.correction === true && event.final;
@@ -16,7 +21,8 @@ export function applyTranscript(state: Session, event: TranscriptEvent, speaker?
   const index = existing ? state.segments.indexOf(existing) : state.segments.length;
   const paragraph = event.final
     ? assignParagraph(
-        state.segments[index - 1],
+        // Missing labels on a diarized stream do not identify a common speaker.
+        expectsSpeakers && speaker === undefined ? undefined : state.segments[index - 1],
         event.segmentId,
         event.text,
         `${event.sessionId}:${event.generation ?? 0}`,
@@ -26,7 +32,7 @@ export function applyTranscript(state: Session, event: TranscriptEvent, speaker?
     : {};
   const segment = {
     ...paragraph,
-    ...(correction && existing
+    ...(correction && existing && existing.speaker === speaker
       ? {
           paragraphId: existing.paragraphId,
           paragraphSize: existing.paragraphSize,

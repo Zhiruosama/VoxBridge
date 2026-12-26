@@ -38,6 +38,44 @@ function three() {
 const lines = (state: Session) => workspaceCaptions(state.segments, defaults.captionColors);
 
 describe('caption display projection', () => {
+  it('isolates missing labels, changed speakers and long breaks in both feeds', () => {
+    let state: Session = { id: 'chat', segments: [] };
+    const put = (id: string, startMs: number, speaker?: number, correction = false) => {
+      state = applyTranscript(
+        state,
+        {
+          sessionId: 'chat',
+          segmentId: id,
+          revision: correction ? 2 : 1,
+          correction,
+          startMs,
+          final: true,
+          text: 'I can join the voice channel later.',
+        },
+        speaker,
+        true,
+      );
+    };
+    put('a', 0, 1);
+    put('b', 2000, 1);
+    put('c', 4000, 1);
+    expect(captionGroups(lines(state), 'paragraph')).toHaveLength(1);
+    put('b', 2000, 2, true);
+    put('d', 60000, 1);
+    put('e', 61000);
+    put('f', 62000);
+    put('g', 63000, 2);
+    put('h', 100, 2);
+    for (const members of [
+      lines(state),
+      overlaySnapshot(state, 'running', defaults.subtitle, 1).lines,
+    ]) {
+      expect(
+        captionGroups(members, 'paragraph').map((g) => g.members.map((m) => m.segmentId)),
+      ).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => [id]));
+    }
+  });
+
   it('compresses consecutive acknowledgments and keeps corrections, questions and failures prominent', () => {
     let state: Session = { id: 'chat', segments: [] };
     for (const [i, text] of ['Yeah.', 'Uh-huh.', '嗯嗯。', 'Oh.', 'Wait.', 'No.'].entries()) {

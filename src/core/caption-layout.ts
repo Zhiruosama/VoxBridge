@@ -14,14 +14,15 @@ export function isBackchannel(source: string) {
   );
 }
 
-// Start times approximate turn spacing, not silence. Only apply the short
-// window to brief fragments so a long clause can still take its continuation.
+// Start times approximate turn spacing, not silence. Allow more time for a
+// long clause but never stitch across a long break or a timestamp reset.
 function continuesThought(previous: Segment, source: string, startMs?: number) {
   const last = previous.source.trim();
   if (/[?？]$/u.test(last) || leadIn.test(source.trim())) return false;
-  if (last.length <= 24 && previous.startMs !== undefined && startMs !== undefined) {
+  if (previous.startMs !== undefined && startMs !== undefined) {
     const gap = startMs - previous.startMs;
-    if (gap < 0 || gap > 3500) return false;
+    const limit = last.length <= 24 ? 3500 : 8000;
+    if (!Number.isFinite(gap) || gap < 0 || gap > limit) return false;
   }
   return leadIn.test(last) || !/[?？]$/u.test(source.trim());
 }

@@ -27,9 +27,9 @@ const CaptionFeed = memo(function CaptionFeed({
   const language = useUiLanguage();
   return (
     <>
-      {captionGroups(lines, layout).map(({ id, members }) => (
+      {captionGroups(lines, layout).map(({ members }) => (
         <CaptionGroup
-          key={id}
+          key={members[0].segmentId}
           language={language}
           lines={members}
           layout={layout}
