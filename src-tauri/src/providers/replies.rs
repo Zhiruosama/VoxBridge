@@ -56,14 +56,7 @@ impl TranslationSession<'_> {
         if text.len() > 24 || !self.plain_caption(text) {
             return None;
         }
-        // Agreement after a negative question can reverse polarity across languages.
-        if context.sources().last().is_some_and(|line| {
-            let line = line.trim_end().to_lowercase();
-            line.ends_with(['?', '？'])
-                && ["n't", "n’t", "not ", "no ", "不", "没"]
-                    .iter()
-                    .any(|s| line.contains(s))
-        }) {
+        if !context.allows_local_reply() {
             return None;
         }
         let stem = text.strip_suffix(['.', '。', '!', '！']).unwrap_or(text);

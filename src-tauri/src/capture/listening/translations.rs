@@ -169,13 +169,23 @@ impl CaptionReceiver {
         loop {
             let expiry = {
                 let mut jobs = self.backlog.lock().unwrap();
-                if let Some(oldest) = jobs.front() {
-                    let deadline = oldest.queued + budget;
+                if let Some(oldest) = jobs.front().map(|job| job.queued) {
+                    let deadline = oldest + budget;
                     if deadline <= Instant::now() {
                         return jobs.pop_front();
                     }
                     // Local and cached replies do not require an HTTP slot.
-                    if let Some(i) = jobs.iter().position(|job| job.ready.is_some()) {
+                    if let Some(i) = jobs.iter_mut().position(|job| {
+                        // A correction may have turned the preceding line into a
+                        // negative question since we prepared the local reply.
+                        if job.ready.is_some()
+                            && !job.shareable
+                            && !job.context.clone().resolve().allows_local_reply()
+                        {
+                            job.ready = None;
+                        }
+                        job.ready.is_some()
+                    }) {
                         return jobs.remove(i);
                     }
                     if can_start {
@@ -184,7 +194,7 @@ impl CaptionReceiver {
                         let eligible = |job: &QueuedCaption| {
                             !job.shareable || !self.fetching.contains(&job.sentence.text)
                         };
-                        let index = if oldest.queued.elapsed() >= PRIORITIZE_AFTER {
+                        let index = if oldest.elapsed() >= PRIORITIZE_AFTER {
                             jobs.iter().rposition(eligible)
                         } else {
                             jobs.iter().position(eligible)

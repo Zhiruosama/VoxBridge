@@ -50,6 +50,23 @@ async fn local_replies_bypass_stalls_and_duplicate_waiters_do_not_fill_slots() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_corrected_negative_question_prevents_a_stale_local_reply() {
+    let (tx, mut rx) = channel(4);
+    let mut history = crate::providers::ContextWindow::default();
+    history.record(1, 0, "You called?");
+    let mut job = QueuedCaption::new(caption(2), history.before(2, 1000));
+    job.sentence.text = "Yeah.".into();
+    job.ready = Some("嗯。".into());
+    insert(&tx, job);
+    history.record(1, 0, "You didn't call?");
+    drop(tx);
+
+    let job = rx.recv(true, CHAT_BUDGET).await.unwrap();
+    assert_eq!(job.ready, None);
+    assert_eq!(job.context.resolve().sources(), ["You didn't call?"]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn repeated_phrase_is_delivered_even_if_newer_requests_occupy_all_slots() {
     let (tx, rx) = channel(8);
     for id in 1..=5 {

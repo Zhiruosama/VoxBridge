@@ -33,6 +33,17 @@ impl TranslationContext {
         &self.sources
     }
 
+    pub(crate) fn allows_local_reply(&self) -> bool {
+        // Agreement after a negative question can reverse polarity across languages.
+        !self.sources.last().is_some_and(|line| {
+            let line = line.trim_end().to_lowercase();
+            line.ends_with(['?', '？'])
+                && ["n't", "n’t", "not ", "no ", "不", "没"]
+                    .iter()
+                    .any(|s| line.contains(s))
+        })
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.sources.is_empty()
     }
