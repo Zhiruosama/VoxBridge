@@ -208,6 +208,31 @@ fn rejects_translation_wrappers_and_preserves_real_utterances() {
 }
 
 #[test]
+fn romanized_repeated_names_must_match_the_source_structure() {
+    for (source, result) in [
+        ("文文。", "Wenwen."),
+        ("玲玲", "Lingling"),
+        ("文文文。", "Wenwenwen."),
+    ] {
+        assert!(repeated_romanized_name(source, result));
+        assert!(valid_translation(source, result, "英语"));
+    }
+    for (source, result) in [
+        ("文文。", "Wenwen. Das ist falsch."),
+        ("文文。", "Wenwenwen."),
+        ("文文。", "Wen."),
+        ("文文。", "Nein."),
+        ("你好。", "Wenwen."),
+        ("文文。", ""),
+        ("文文。", "…"),
+        ("文文。", "文文。"),
+    ] {
+        assert!(!repeated_romanized_name(source, result));
+    }
+    assert!(!valid_translation("文文。", "Translation: Wenwen.", "英语"));
+}
+
+#[test]
 fn short_english_replies_do_not_exempt_other_text_from_validation() {
     for reply in ["Huh?", "Yep.", "Uh-huh.", "YEAH!", "Mm-hmm…", "uh huh"] {
         assert!(valid_translation("嗯？", reply, "英语"), "{reply}");

@@ -804,6 +804,28 @@ fn is_english_interjection(text: &str) -> bool {
     .any(|reply| word.eq_ignore_ascii_case(reply))
 }
 
+// A single romanized nickname such as Wenwen is not German prose. Only
+// exempt a single title-cased word with the same repetition as the Han input.
+fn repeated_romanized_name(source: &str, result: &str) -> bool {
+    let end = ['.', '!', '?', '。', '！', '？'];
+    let source = source.trim().trim_end_matches(end);
+    let Some(first @ '\u{3400}'..='\u{9fff}') = source.chars().next() else {
+        return false;
+    };
+    let count = source.chars().count();
+    if !(2..=3).contains(&count) || !source.chars().all(|ch| ch == first) {
+        return false;
+    }
+    let word = result.trim_end_matches(end).as_bytes();
+    let width = word.len() / count;
+    (2..=6).contains(&width)
+        && word[0].is_ascii_uppercase()
+        && word[1..].iter().all(u8::is_ascii_lowercase)
+        && word
+            .chunks(width)
+            .all(|part| part.eq_ignore_ascii_case(&word[..width]))
+}
+
 fn valid_translation(source: &str, result: &str, target: &str) -> bool {
     if result.is_empty() || !has_translation_format(source, result) {
         return false;
@@ -815,7 +837,9 @@ fn valid_translation(source: &str, result: &str, target: &str) -> bool {
     }
     // Short replies like "Huh?" and "Yep." can be classified as Finnish or
     // Indonesian. Only trust a complete English interjection, never a prefix.
-    if target == "英语" && is_english_interjection(result) {
+    if target == "英语"
+        && (is_english_interjection(result) || repeated_romanized_name(source, result))
+    {
         return true;
     }
     // Short Japanese words can contain only kanji (e.g. 学校). Script-based
