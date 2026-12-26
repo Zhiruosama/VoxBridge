@@ -19,6 +19,12 @@ function render(statuses: string[], paused = false) {
   return renderToStaticMarkup(<SendQueueControls view={view} onAction={() => {}} />);
 }
 describe('queue entry', () => {
+  it('shows the failure recovery entry only when failed rows take up a full queue', () => {
+    expect(render(Array(10).fill('failed'))).toContain('>查看失败项</button>');
+    expect(render([...Array(9).fill('queued'), 'failed'])).toContain('>查看失败项</button>');
+    expect(render(Array(10).fill('queued'))).toContain('>队列</button>');
+    expect(render(Array(9).fill('failed'))).toContain('>队列</button>');
+  });
   it('offers a copyable overlong translation with synthesis disabled until shortened', () => {
     const text = 'x'.repeat(2001);
     const html = renderToStaticMarkup(

@@ -1546,6 +1546,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
                     <SendQueueControls
                       view={queueView}
                       onAction={queueAction}
+                      prepareClearFailed={() => sendQueue.prepareClearFailed()}
                       recovery={{
                         read: (id) => sendQueue.failedTranslation(id),
                         copy: textTools.copy,

@@ -4,6 +4,9 @@ import { ComposerController, type ComposerPhase } from './composer';
 import { profileFor, validateProfile } from './settings';
 import type { Settings, SpeechProgress } from './types';
 
+export const sendQueueLimit = 10;
+export const fullWithFailuresMessage = '待发送队列已满。请点击「查看失败项」，移除或重试失败项。';
+
 type Dependencies = ConstructorParameters<typeof ComposerController>[0] & {
   prepare: (
     profile: Settings['profiles'][number] & { language?: string },
@@ -129,7 +132,11 @@ export class SendQueue {
   ): Promise<'completed' | 'stopped'> {
     if (preflight && this.jobs.some((job) => job.pending?.key === preflight.key))
       return Promise.resolve('stopped');
-    if (this.jobs.length >= 10) throw new Error('待发送队列已满（最多 10 条），请稍后再发送。');
+    if (this.jobs.length >= sendQueueLimit) {
+      if (this.jobs.some((job) => job.status === 'failed'))
+        throw new Error(fullWithFailuresMessage);
+      throw new Error('待发送队列已满（最多 10 条），请稍后再发送。');
+    }
     if (!input.text.trim() || [...input.text].length > 2000)
       throw new Error('请输入 1–2000 字的内容。');
     if (!preflight) {
@@ -434,6 +441,23 @@ export class SendQueue {
         return j.controller?.setMonitoring(enabled);
       }),
     );
+  }
+  prepareClearFailed() {
+    // Never remove new failures or messages retried while the confirmation was visible.
+    const failures = new Map(
+      this.jobs.filter((job) => job.status === 'failed').map((job) => [job, job.generation]),
+    );
+    return {
+      count: failures.size,
+      confirm: () => {
+        this.jobs = this.jobs.filter((job) => {
+          if (job.status !== 'failed' || failures.get(job) !== job.generation) return true;
+          job.resolve('stopped');
+          return false;
+        });
+        this.emit();
+      },
+    };
   }
   async clear() {
     this.pause();

@@ -3,29 +3,49 @@ import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle } from 'lucide-react';
-import type { QueueAction, QueueView } from '../core/send-queue';
+import {
+  sendQueueLimit,
+  type QueueAction,
+  type QueueView,
+  type SendQueue,
+} from '../core/send-queue';
 import { speechTranslationTooLong } from '../core/composer';
 import FailedTranslation, { type TranslationRecovery } from './FailedTranslation';
 export default function SendQueueControls({
   view,
   onAction,
   recovery,
+  prepareClearFailed,
 }: {
   view: QueueView;
   onAction: (action: QueueAction) => void;
   recovery?: TranslationRecovery;
+  prepareClearFailed?: SendQueue['prepareClearFailed'];
 }) {
   const [open, setOpen] = useState(false),
     [editing, setEditing] = useState(''),
     [text, setText] = useState('');
   const [position, setPosition] = useState({ top: 0, left: 0 });
+  const [failedOnly, setFailedOnly] = useState(false);
+  const [removal, setRemoval] = useState<ReturnType<SendQueue['prepareClearFailed']> | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
+  const failures = view.items.filter((item) => item.status === 'failed');
+  const hasFailure = failures.length > 0;
+  useEffect(() => {
+    if (!hasFailure) {
+      setRemoval(null);
+      setFailedOnly(false);
+    }
+  }, [hasFailure]);
   useEffect(() => {
     if (!view.items.length) setOpen(false);
   }, [view.items.length]);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setRemoval(null);
+      return;
+    }
     const dismiss = (event: PointerEvent) => {
       if (
         event.target instanceof Node &&
@@ -48,7 +68,7 @@ export default function SendQueueControls({
     };
   }, [open]);
   if (!view.items.length) return null;
-  const hasFailure = view.items.some((item) => item.status === 'failed');
+  const fullWithFailures = hasFailure && view.items.length >= sendQueueLimit;
   const labels: Record<string, string> = {
     checking: '正在检查…',
     queued: '待处理',
@@ -69,7 +89,9 @@ export default function SendQueueControls({
       <button
         ref={trigger}
         className={`queue-trigger${hasFailure ? ' has-failure' : ''}`}
-        aria-label={t(hasFailure ? '查看发送队列，有失败项' : '查看发送队列')}
+        aria-label={t(
+          fullWithFailures ? '查看失败项' : hasFailure ? '查看发送队列，有失败项' : '查看发送队列',
+        )}
         aria-expanded={open}
         onClick={() => {
           const r = trigger.current!.getBoundingClientRect();
@@ -77,11 +99,12 @@ export default function SendQueueControls({
             left: Math.max(12, Math.min(r.right - 340, window.innerWidth - 352)),
             top: Math.max(12, r.top - Math.min(330, window.innerHeight - 80) - 8),
           });
+          setFailedOnly(fullWithFailures);
           setOpen(!open);
         }}
       >
         {hasFailure && <AlertCircle size={13} aria-hidden="true" />}
-        {t('队列')}
+        {t(fullWithFailures ? '查看失败项' : '队列')}
       </button>
       {open &&
         createPortal(
@@ -104,13 +127,47 @@ export default function SendQueueControls({
                 ×
               </button>
             </header>
-            {hasFailure && (
-              <p className="queue-error" role="status">
-                {t('失败项不会阻塞后续发送，可单独重试或取消。')}
-              </p>
-            )}
+            {hasFailure &&
+              (removal ? (
+                <>
+                  <p className="queue-error" role="alert">
+                    {t('移除这 {0} 条失败项的原文和译文？清理后无法恢复。', removal.count)}
+                  </p>
+                  <div className="queue-item-actions">
+                    <button onClick={() => setRemoval(null)}>{t('返回')}</button>
+                    <button
+                      onClick={() => {
+                        removal.confirm();
+                        setRemoval(null);
+                      }}
+                    >
+                      {t('确认清理')}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="queue-error" role="status">
+                    {t(
+                      fullWithFailures
+                        ? '队列已满，请移除或重试失败项。'
+                        : '失败项不会阻塞后续发送，可单独重试或取消。',
+                    )}
+                  </p>
+                  <div className="queue-item-actions">
+                    <button onClick={() => setFailedOnly(!failedOnly)}>
+                      {t(failedOnly ? '查看全部' : '查看失败项')}
+                    </button>
+                    {prepareClearFailed && (
+                      <button onClick={() => setRemoval(prepareClearFailed())}>
+                        {t('清理失败项')}
+                      </button>
+                    )}
+                  </div>
+                </>
+              ))}
             <div className="send-queue-items">
-              {view.items.map((item) => (
+              {(failedOnly && hasFailure ? failures : view.items).map((item) => (
                 <article key={item.id}>
                   <div className="queue-item-heading">
                     <span>
@@ -118,7 +175,7 @@ export default function SendQueueControls({
                       {item.targetLanguage ? ` · ${t(item.targetLanguage)}` : ''}
                     </span>
                     <button onClick={() => onAction({ action: 'queueCancel', id: item.id })}>
-                      {t('取消')}
+                      {t(item.status === 'failed' ? '移除' : '取消')}
                     </button>
                   </div>
                   {editing === item.id ? (

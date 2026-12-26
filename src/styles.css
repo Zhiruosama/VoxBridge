@@ -2584,6 +2584,12 @@ input:not([type='range']):focus {
   min-height: 0;
   margin-top: 8px;
 }
+@media (max-height: 250px) {
+  .send-queue-panel {
+    display: block;
+    overflow-y: auto;
+  }
+}
 .send-queue-items article {
   padding: 10px 0;
   border-top: 1px solid var(--border);

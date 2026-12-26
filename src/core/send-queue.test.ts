@@ -468,6 +468,54 @@ it('bounds the queue and clears all pending preparations on disposal', async () 
   await Promise.all(promises);
   expect(f.queue.snapshot().items).toEqual([]);
 });
+it('keeps ten failures recoverable and frees capacity only after explicit confirmation', async () => {
+  const f = fixture();
+  f.deps.translate.mockRejectedValue(new Error('network failed'));
+  const failed = Array.from({ length: 10 }, (_, index) => f.enqueue('bad-' + index));
+  await vi.waitFor(() => expect(f.queue.busy).toBe(false));
+  expect(() => f.enqueue('eleven')).toThrow('查看失败项');
+  const removal = f.queue.prepareClearFailed();
+  expect(removal.count).toBe(10);
+  expect(f.queue.snapshot().items).toHaveLength(10);
+  expect(f.deps.translate).toHaveBeenCalledTimes(10);
+  expect(f.deps.speak).not.toHaveBeenCalled();
+  removal.confirm();
+  expect(await Promise.all(failed)).toEqual(Array(10).fill('stopped'));
+  expect(f.queue.snapshot().items).toHaveLength(0);
+  f.deps.translate.mockResolvedValueOnce('ready');
+  const next = f.enqueue('eleven');
+  await vi.waitFor(() => expect(f.order).toEqual(['eleven:0']));
+  f.playing.get('eleven:0')!.resolve();
+  expect(await next).toBe('completed');
+});
+it('clears only the failed generations shown for confirmation, preserving active and newer work', async () => {
+  const f = fixture();
+  f.deps.translate.mockImplementation(async (_p, text) => {
+    if (text === 'good') return 'ready';
+    throw new Error('failed');
+  });
+  const a = f.enqueue('a'),
+    b = f.enqueue('b');
+  await vi.waitFor(() => expect(f.queue.busy).toBe(false));
+  const removal = f.queue.prepareClearFailed();
+  await f.queue.retry('b');
+  const c = f.enqueue('c'),
+    good = f.enqueue('good');
+  await vi.waitFor(() => expect(f.order).toEqual(['good:0']));
+  removal.confirm();
+  expect(await a).toBe('stopped');
+  expect(f.queue.snapshot().items.map((j) => [j.id, j.status])).toEqual([
+    ['b', 'failed'],
+    ['c', 'failed'],
+    ['good', 'playing'],
+  ]);
+  expect(f.queue.snapshot().paused).toBe(false);
+  expect(f.deps.stopSpeech).not.toHaveBeenCalled();
+  f.playing.get('good:0')!.resolve();
+  await good;
+  f.queue.prepareClearFailed().confirm();
+  await Promise.all([b, c]);
+});
 
 it('applies monitoring changes when a prefetched message reaches playback', async () => {
   const f = fixture();
