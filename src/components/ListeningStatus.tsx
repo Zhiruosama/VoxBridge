@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { configurationSection } from '../core/configuration-guidance';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { AlertCircle, ChevronDown, Info, LoaderCircle, X } from 'lucide-react';
 import { captureHealthMessage, type CaptureHealth } from '../core/capture-health';
@@ -322,22 +323,25 @@ export function ListeningNotice({
   message: string;
   overlay?: boolean;
   onDismiss: () => void;
-  onSettings: () => void;
+  onSettings: (stage: 'translation' | 'asr') => void;
   onRefresh: () => void;
   refreshing: boolean;
 }) {
   if (!message) return null;
   const credential = message.includes('密钥');
+  const stage = configurationSection(message) === 'translation' ? 'translation' : 'asr';
   const source = message.includes('进程') && (message.includes('退出') || message.includes('改变'));
   const title = overlay
     ? '悬浮字幕暂不可用'
     : credential
-      ? '需要配置服务密钥'
+      ? stage === 'translation'
+        ? '请检查文字翻译服务密钥'
+        : '请检查语音识别服务密钥'
       : source
         ? '监听应用暂不可用'
         : '监听遇到问题';
   const description = credential
-    ? '请在服务设置中添加密钥后重试。'
+    ? message.replace(/^(文字翻译|语音识别)服务密钥：/, '')
     : source
       ? '刷新列表，重新选择要监听的应用。'
       : message;
@@ -349,7 +353,7 @@ export function ListeningNotice({
         <p>{t(description)}</p>
       </div>
       {credential && (
-        <button className="notice-action" onClick={onSettings}>
+        <button className="notice-action" onClick={() => onSettings(stage)}>
           {t('服务设置')}
         </button>
       )}

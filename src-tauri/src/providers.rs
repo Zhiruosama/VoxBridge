@@ -139,7 +139,9 @@ impl Requests {
         }
         translation_style(profile.translation_prompt.as_deref())?;
         endpoint(&profile.base_url)?;
-        let key = crate::credentials::read_async(&profile.id).await?;
+        let key = crate::credentials::read_async(&profile.id)
+            .await
+            .map_err(|error| format!("文字翻译服务密钥：{error}"))?;
         self.reserve_listening(profile, id, key)
     }
 

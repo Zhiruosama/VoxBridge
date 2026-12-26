@@ -1,4 +1,6 @@
 {
+  "请检查文字翻译服务密钥": "Check the text translation API key",
+  "请检查语音识别服务密钥": "Check the speech recognition API key",
   "{0} · 服务和语言更改下次监听生效": "{0} · Service and language changes apply next session.",
   "字幕监听中": "Listening for captions",
   "如需测试应用声音采集，请先停止字幕监听。": "Stop listening for captions before testing app audio capture.",

@@ -281,7 +281,7 @@ pub async fn start_listening(
             _ = job.token.cancelled() => return Ok(()),
             _ = asr_job.token.cancelled() => return Ok(()),
             _ = translation.token.cancelled() => return Ok(()),
-            result = crate::credentials::read_async(&request.asr_profile.id) => result?,
+            result = crate::credentials::read_async(&request.asr_profile.id) => result.map_err(|error| format!("语音识别服务密钥：{error}"))?,
         };
         let result = recovery::run(
             &request,

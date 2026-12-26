@@ -1480,7 +1480,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
                   setListenError('');
                   setOverlayError('');
                 }}
-                onSettings={() => openSettings('asr')}
+                onSettings={(stage) => openSettings(stage, 'credential-heading')}
                 onRefresh={() => void refreshCaptureSources()}
                 refreshing={refreshingSources}
               />
