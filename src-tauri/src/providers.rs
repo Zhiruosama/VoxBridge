@@ -182,6 +182,25 @@ impl Requests {
 }
 
 impl TranslationSession<'_> {
+    // Inspect short captions without reserving a provider slot. No cache entry
+    // is created here: the scheduler may still discard a superseded revision.
+    pub(crate) fn quick_reply(
+        &self,
+        text: &str,
+        source: &str,
+        target: &str,
+        context: &PendingTranslationContext,
+    ) -> (Option<String>, bool) {
+        if text.len() > 64 || self.token.is_cancelled() {
+            return (None, false);
+        }
+        let context = context.clone().resolve();
+        if cache::is_fixed_phrase(text, source, target) && self.plain_caption(text) {
+            return (self.replies.ready(text, source, target, context.mode), true);
+        }
+        (self.local_reply(text, source, target, &context), false)
+    }
+
     #[cfg(test)]
     pub(crate) async fn translate(
         &self,

@@ -61,7 +61,7 @@ pub(super) async fn process_segments(
             // A missed translation is not a dropped audio segment. Keep accepting speech.
             translations::enqueue_caption(
                 &tx,
-                translations::QueuedCaption::new(sentence, context),
+                translations::QueuedCaption::new(sentence, context).prepare(request, translation),
                 |sentence| emit(translations::translation_error(request, &sentence)),
             )?;
         }

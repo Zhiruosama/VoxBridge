@@ -6,6 +6,50 @@ fn insert(tx: &CaptionSender, caption: QueuedCaption) {
 }
 
 #[tokio::test(start_paused = true)]
+async fn local_replies_bypass_stalls_and_duplicate_waiters_do_not_fill_slots() {
+    let token = CancellationToken::new();
+    let (tx, rx) = channel(8);
+    for id in 1..=5 {
+        let mut job = QueuedCaption::from(caption(id));
+        if id <= 3 {
+            job.sentence.text = "Thanks.".into();
+            job.shareable = true;
+        }
+        insert(&tx, job);
+    }
+    let started = Mutex::new(Vec::new());
+    let begin = Instant::now();
+    let worker = translate_chunks(
+        &token,
+        rx,
+        CHAT_BUDGET,
+        |s, _| {
+            started.lock().unwrap().push(s.id);
+            async { std::future::pending().await }
+        },
+        |s, result| {
+            assert_eq!(s.id, 6);
+            assert_eq!(result.unwrap(), "嗯。");
+            assert_eq!(begin.elapsed(), Duration::from_millis(100));
+            token.cancel();
+            Ok(())
+        },
+        |_| Ok(()),
+    );
+    let feed = async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(*started.lock().unwrap(), [1, 4, 5]);
+        let mut local = QueuedCaption::from(caption(6));
+        local.ready = Some("嗯。".into());
+        insert(&tx, local);
+        drop(tx);
+    };
+    let (result, ()) = tokio::join!(worker, feed);
+    result.unwrap();
+    assert!(token.is_cancelled());
+}
+
+#[tokio::test(start_paused = true)]
 async fn regression_expires_old_jobs_while_all_slots_are_busy_with_newer_turns() {
     let token = CancellationToken::new();
     let (tx, rx) = channel(8);

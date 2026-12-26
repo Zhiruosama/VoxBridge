@@ -650,7 +650,8 @@ mod tests {
     #[tokio::test]
     async fn full_http_translation_queue_keeps_originals_and_stops_without_drain() {
         let count = translations::QUEUE_CAPACITY + 3 + 1;
-        let (asr_url, server) = http_responses("Good morning", count);
+        // Keep the three network slots occupied with a non-cacheable caption.
+        let (asr_url, server) = http_responses("What happened next?", count);
         // Leave all three translation connections pending while ASR fills the queue.
         let stalled = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", stalled.local_addr().unwrap());

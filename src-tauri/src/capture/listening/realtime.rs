@@ -300,7 +300,7 @@ async fn process_stream(
                         let context = context_window.before(sentence.id, sentence.start_ms);
                         translations::enqueue_caption(
                             &final_tx,
-                            translations::QueuedCaption::new(sentence, context).with_version(version),
+                            translations::QueuedCaption::new(sentence, context).with_version(version).prepare(request,translation),
                             |sentence| {
                                 skipped.fetch_add(1, Ordering::Relaxed);
                                 send(channel, translations::translation_error(request, &sentence))

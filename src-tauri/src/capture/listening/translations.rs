@@ -68,6 +68,8 @@ pub(super) async fn run(
 }
 
 pub(super) struct QueuedCaption {
+    ready: Option<String>,
+    shareable: bool,
     sentence: Sentence,
     queued: Instant,
     context: PendingTranslationContext,
@@ -80,6 +82,19 @@ impl From<Sentence> for QueuedCaption {
 }
 
 impl QueuedCaption {
+    pub(super) fn prepare(
+        mut self,
+        request: &ListeningRequest,
+        translation: &crate::providers::TranslationSession<'_>,
+    ) -> Self {
+        (self.ready, self.shareable) = translation.quick_reply(
+            &self.sentence.text,
+            &request.source_language,
+            &request.target_language,
+            &self.context,
+        );
+        self
+    }
     pub(super) fn with_version(mut self, version: Arc<std::sync::atomic::AtomicU32>) -> Self {
         self.version = Some(version);
         self
@@ -88,6 +103,8 @@ impl QueuedCaption {
         Self {
             sentence,
             queued: Instant::now(),
+            ready: None,
+            shareable: false,
             context,
             version: None,
         }
@@ -106,6 +123,8 @@ pub(super) struct CaptionSender {
     wake: mpsc::Sender<()>,
 }
 pub(super) struct CaptionReceiver {
+    // This queue belongs to one session with fixed language, prompt and model.
+    fetching: std::collections::HashSet<String>,
     backlog: Backlog,
     wake: mpsc::Receiver<()>,
 }
@@ -119,7 +138,11 @@ pub(super) fn channel(capacity: usize) -> (CaptionSender, CaptionReceiver) {
             capacity,
             wake: tx,
         },
-        CaptionReceiver { backlog, wake: rx },
+        CaptionReceiver {
+            backlog,
+            wake: rx,
+            fetching: Default::default(),
+        },
     )
 }
 impl CaptionReceiver {
@@ -136,14 +159,24 @@ impl CaptionReceiver {
                     if deadline <= Instant::now() {
                         return jobs.pop_front();
                     }
+                    // Local and cached replies do not require an HTTP slot.
+                    if let Some(i) = jobs.iter().position(|job| job.ready.is_some()) {
+                        return jobs.remove(i);
+                    }
                     if can_start {
-                        // Preserve FIFO at normal latency. When behind, serve the
-                        // current turn first, leaving original transcript order intact.
-                        return if oldest.queued.elapsed() >= PRIORITIZE_AFTER {
-                            jobs.pop_back()
-                        } else {
-                            jobs.pop_front()
+                        // Keep duplicate waiters out of the three network slots.
+                        // They will recheck the cache after the first request ends.
+                        let eligible = |job: &QueuedCaption| {
+                            !job.shareable || !self.fetching.contains(&job.sentence.text)
                         };
+                        let index = if oldest.queued.elapsed() >= PRIORITIZE_AFTER {
+                            jobs.iter().rposition(eligible)
+                        } else {
+                            jobs.iter().position(eligible)
+                        };
+                        if let Some(i) = index {
+                            return jobs.remove(i);
+                        }
                     }
                     Some(deadline)
                 } else {
@@ -153,7 +186,10 @@ impl CaptionReceiver {
             // A full set of newer requests must not strand an old caption.
             // The caller polls us again whenever a translation slot opens.
             if let Some(deadline) = expiry {
-                tokio::time::sleep_until(deadline).await;
+                tokio::select! {
+                    _ = tokio::time::sleep_until(deadline) => {},
+                    _ = self.wake.recv(), if !self.wake.is_closed() || !self.wake.is_empty() => {},
+                }
             } else {
                 self.wake.recv().await?;
             }
@@ -259,6 +295,7 @@ where
             _ = token.cancelled() => return Ok(()),
             result = pending.next(), if !pending.is_empty() => {
                 let (sentence, text, queue_ms, request_ms, version): (Sentence, Result<String, String>, u64, u64, Option<Arc<std::sync::atomic::AtomicU32>>) = result.unwrap();
+                queue.fetching.remove(&sentence.text);
                 measurements.record(queue_ms, request_ms, text.is_ok());
                 if !token.is_cancelled() { metrics(measurements.report(queue.len(), pending.len()))?; }
                 // A provider final can supersede a request already in flight. Even a stale
@@ -280,6 +317,15 @@ where
                         metrics(measurements.report(queue.len(), pending.len()))?;
                         emit(sentence, Err("字幕翻译超时。".into()))?;
                         continue;
+                    }
+                    if let Some(reply) = queued.ready {
+                        measurements.record(queue_ms, 0, true);
+                        metrics(measurements.report(queue.len(), pending.len()))?;
+                        emit(sentence, Ok(reply))?;
+                        continue;
+                    }
+                    if queued.shareable {
+                        queue.fetching.insert(sentence.text.clone());
                     }
                     let request = translate(sentence.clone(), queued.context.resolve());
                     pending.push(async move {

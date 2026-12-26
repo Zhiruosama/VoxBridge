@@ -238,6 +238,19 @@ async fn repeated_call_controls_share_success_but_not_failed_requests() {
     for result in [a, b, translate().await] {
         assert_eq!(result.unwrap(), "能听到我吗？");
     }
+    let context = PendingTranslationContext::default();
+    assert_eq!(
+        session.quick_reply("Can you hear me?", "英语", "简体中文", &context),
+        (Some("能听到我吗？".into()), true)
+    );
+    assert_eq!(
+        session.quick_reply("Yeah.", "英语", "简体中文", &context),
+        (Some("嗯。".into()), false)
+    );
+    assert_eq!(
+        session.quick_reply("Yeah?", "英语", "简体中文", &context),
+        (None, false)
+    );
     token.cancel();
     assert!(translate().await.is_err());
     assert_eq!(server.join().unwrap().len(), 3);

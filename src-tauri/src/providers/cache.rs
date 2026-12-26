@@ -66,6 +66,29 @@ struct Entry {
 pub(super) struct ReplyCache(Mutex<VecDeque<Entry>>);
 
 impl ReplyCache {
+    pub(super) fn ready(
+        &self,
+        text: &str,
+        source: &str,
+        target: &str,
+        mode: SubtitleContextMode,
+    ) -> Option<String> {
+        self.0
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|entry| {
+                entry.text == text
+                    && entry.source == source
+                    && entry.target == target
+                    && entry.mode == mode
+                    && entry.created.elapsed() < LIFETIME
+            })?
+            .value
+            .get()
+            .cloned()
+    }
+
     pub(super) fn slot(
         &self,
         text: &str,

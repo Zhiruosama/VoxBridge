@@ -48,7 +48,7 @@ struct CaptionSource {
 
 /// Retains the preceding caption identities at enqueue time. Corrections can update
 /// them until the translation starts, when it takes an immutable snapshot.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct PendingTranslationContext {
     newest_first: Vec<Arc<Mutex<CaptionSource>>>,
     limit: usize,
