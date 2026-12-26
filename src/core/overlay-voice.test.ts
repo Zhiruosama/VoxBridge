@@ -24,6 +24,15 @@ it('preserves the next typed message through delayed send echoes and completion'
   expect(reconcileOverlayDraft('', '', '语音识别草稿', null)).toBe('语音识别草稿');
 });
 
+it('can dictate the same words as an acknowledged keyboard submission', () => {
+  const voice = { ...overlayVoiceDefaults, draft: 'OK' };
+  const submitted = { text: 'OK', revision: 1 };
+  const cleared = acknowledgeOverlayDraft('OK', 1, submitted, true);
+  expect(shouldReviewOverlayDraft(voice, '', submitted.text)).toBe(false);
+  expect(shouldReviewOverlayDraft(voice, '', null)).toBe(true);
+  expect(reconcileOverlayDraft(cleared, '', voice.draft, null)).toBe('OK');
+});
+
 it('restores failed submissions only when the next draft has not been edited', () => {
   const submitted = { text: '上一条', revision: 1 };
   expect(restoreOverlayDraft('', 1, submitted)).toBe('上一条');

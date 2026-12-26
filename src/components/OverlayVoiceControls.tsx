@@ -37,7 +37,6 @@ export default function OverlayVoiceControls({
   const [textOpen, setTextOpen] = useState(false);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const remoteDraftRef = useRef('');
-  const sentRef = useRef<string | null>(null);
   const draftRevision = useRef(0);
   const editSequence = useRef(Date.now() * 1000);
   function syncDraft(text: string) {
@@ -51,13 +50,12 @@ export default function OverlayVoiceControls({
     const previous = remoteDraftRef.current;
     remoteDraftRef.current = voice.draft;
     // Preserve a new local edit when the main window clears the completed message.
-    const sent = sentRef.current;
+    // Suppress echoes only while this submission is awaiting its receipt.
+    // A later dictation may legitimately contain the very same words.
+    const sent = submittedRef.current?.text ?? null;
     if (shouldReviewOverlayDraft(voice, previous, sent)) setTextOpen(true);
     if (voice.draft !== previous)
       setDraft((current) => reconcileOverlayDraft(current, previous, voice.draft, sent));
-    if (!voice.draft && previous === sent) {
-      sentRef.current = null;
-    }
   }, [voice.draft, voice.mode, voice.error]);
   function restoreSubmitted() {
     const submitted = submittedRef.current;
@@ -135,7 +133,6 @@ export default function OverlayVoiceControls({
       if (submittedRef.current) return;
       const id = crypto.randomUUID();
       value = { ...value, requestId: id };
-      sentRef.current = value.text;
       submittedRef.current = { id, text: value.text, revision: draftRevision.current };
       setSending(true);
       editorRef.current?.focus();
@@ -147,7 +144,6 @@ export default function OverlayVoiceControls({
     } catch (failure) {
       if (value.action === 'send') {
         restoreSubmitted();
-        sentRef.current = null;
         submittedRef.current = null;
         setSending(false);
       }
