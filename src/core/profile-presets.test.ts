@@ -2,12 +2,45 @@ import { describe, expect, it } from 'vitest';
 import { defaults, parseSettings, profileFor } from './settings';
 import { applyProviderPreset } from './provider-presets';
 import { editProfilePreset, parseProfilePresets } from './profile-presets';
-import { modelOptions, voiceOptions } from './speech-presets';
+import { modelOptions, speechModelChange, voiceOptions } from './speech-presets';
 
 function fixture() {
   return applyProviderPreset(structuredClone(defaults), 'provider-minimax-cn');
 }
 describe('user-managed profile preset libraries', () => {
+  it('trims translation model IDs and resets reasoning only when switching incompatible models', () => {
+    const deepseek = profileFor(
+      applyProviderPreset(structuredClone(defaults), 'provider-deepseek-flash'),
+      'translation',
+    );
+    const luna = { ...deepseek, modelId: 'gpt-6-luna', thinking: 'enabled' as const };
+    const change = (profile: typeof deepseek, model: string) => ({
+      ...profile,
+      ...speechModelChange(profile, model),
+    });
+    expect(change(luna, '  gpt-6-luna  ')).toEqual(luna);
+    expect(change(luna, ' gpt-4o ')).toEqual({ ...luna, modelId: 'gpt-4o', thinking: undefined });
+    expect(change(deepseek, 'gpt-6-luna').thinking).toBeUndefined();
+    expect(change(deepseek, 'gpt-4o').thinking).toBeUndefined();
+    expect(change(deepseek, 'deepseek-chat').thinking).toBe('disabled');
+    expect(change({ ...deepseek, thinking: 'enabled' }, 'deepseek-chat').thinking).toBe('enabled');
+  });
+
+  it('clears reasoning when editing the selected translation model ID but keeps it on a rename', () => {
+    const luna = {
+      ...profileFor(defaults, 'translation'),
+      modelId: 'gpt-6-luna',
+      thinking: 'disabled' as const,
+    };
+    const preset = { name: 'Luna', value: luna.modelId, adapter: luna.adapter };
+    const saved = editProfilePreset(luna, 'modelPresets', null, preset);
+    const renamed = editProfilePreset(saved, 'modelPresets', 0, { ...preset, name: 'Fast' });
+    expect(renamed.thinking).toBe('disabled');
+    const edited = editProfilePreset(renamed, 'modelPresets', 0, { ...preset, value: ' gpt-4o ' });
+    expect(edited.modelId).toBe('gpt-4o');
+    expect(edited.thinking).toBeUndefined();
+  });
+
   it('round-trips named models/voices without sharing credentials or leaking extra fields', () => {
     const settings = fixture();
     let profile = profileFor(settings, 'tts');

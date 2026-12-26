@@ -36,6 +36,16 @@ export function parseProfilePresets(value: unknown): ProfilePreset[] {
   return items;
 }
 
+/** Direct selection and edits to the selected preset must reset incompatible reasoning options. */
+export function modelIdChange(profile: ProviderProfile, value: string): Partial<ProviderProfile> {
+  if (profile.stage !== 'translation') return { modelId: value };
+  const modelId = value.trim();
+  const previous = profile.modelId.trim();
+  if (previous === modelId || (/^deepseek/i.test(previous) && /^deepseek/i.test(modelId)))
+    return { modelId };
+  return { modelId, thinking: undefined };
+}
+
 /** Libraries belong to one credential profile; protocol changes never reuse another catalog. */
 export function editProfilePreset(
   profile: ProviderProfile,
@@ -56,11 +66,15 @@ export function editProfilePreset(
   } else if (index !== null) entries.splice(index, 1);
   const parsed = parseProfilePresets(entries);
   const field = kind === 'modelPresets' ? 'modelId' : 'voice';
-  return {
-    ...profile,
-    [kind]: parsed,
-    ...(entry && previous?.adapter === profile.adapter && profile[field] === previous.value
-      ? { [field]: normalize(entry).value }
-      : {}),
-  };
+  const next = { ...profile, [kind]: parsed };
+  if (
+    index !== null &&
+    entry &&
+    previous?.adapter === profile.adapter &&
+    profile[field] === previous.value
+  ) {
+    const value = parsed[index].value;
+    return { ...next, ...(field === 'modelId' ? modelIdChange(profile, value) : { voice: value }) };
+  }
+  return next;
 }

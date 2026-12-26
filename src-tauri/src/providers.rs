@@ -608,6 +608,7 @@ async fn request_translation_mode(
     } else {
         EXPRESSION_RULE
     };
+    let model = model.trim();
     let mut payload = serde_json::json!({
         "model": model, "stream": false,
         "messages": [
@@ -673,12 +674,12 @@ async fn request_translation_mode(
     // Keep vendor options opt-in. Luna's Chat Completions endpoint uses
     // reasoning_effort, whereas DeepSeek accepts a thinking object.
     if let Some(thinking) = thinking {
-        if model.trim() == "gpt-6-luna" {
+        if model == "gpt-6-luna" {
             payload["reasoning_effort"] = serde_json::json!(match thinking {
                 Thinking::Disabled => "none",
                 Thinking::Enabled => "medium",
             });
-        } else {
+        } else if !model.to_ascii_lowercase().starts_with("gpt-") {
             payload["thinking"] = serde_json::json!({ "type": thinking });
         }
     }
@@ -1135,10 +1136,11 @@ mod tests {
     }
     #[tokio::test]
     async fn luna_effort_is_opt_in_and_excludes_vendor_thinking() {
-        for (setting, effort) in [
-            (None, None),
-            (Some(Thinking::Disabled), Some("none")),
-            (Some(Thinking::Enabled), Some("medium")),
+        for (model, setting, effort) in [
+            ("gpt-6-luna", None, None),
+            (" gpt-6-luna ", Some(Thinking::Disabled), Some("none")),
+            ("gpt-6-luna", Some(Thinking::Enabled), Some("medium")),
+            (" gpt-4o ", Some(Thinking::Disabled), None),
         ] {
             let (url, server) = mock_server(
                 "200 OK",
@@ -1147,7 +1149,7 @@ mod tests {
             request_translation(
                 url,
                 "fixture".into(),
-                "gpt-6-luna",
+                model,
                 "hello",
                 "英语",
                 "简体中文",
@@ -1156,6 +1158,7 @@ mod tests {
             .await
             .unwrap();
             let payload = server.join().unwrap();
+            assert_eq!(payload["model"], model.trim());
             assert!(payload.get("thinking").is_none());
             assert_eq!(
                 payload.get("reasoning_effort").map(|x| x.as_str().unwrap()),

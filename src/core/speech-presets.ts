@@ -2,7 +2,7 @@ import { doubaoResourceIds } from './asr-protocols';
 import { supportsEmotion } from './speech-options';
 import type { ProviderProfile, Settings } from './types';
 import { profileFor } from './settings';
-import { editProfilePreset } from './profile-presets';
+import { editProfilePreset, modelIdChange } from './profile-presets';
 import { doubaoTtsPreset } from './provider-presets';
 
 export interface SpeechOption {
@@ -201,7 +201,7 @@ export function speechModelChange(
   modelId: string,
 ): Partial<ProviderProfile> {
   return {
-    modelId,
+    ...modelIdChange(profile, modelId),
     ...(profile.speechOptions && !supportsEmotion(modelId, profile.speechOptions.emotion)
       ? { speechOptions: { ...profile.speechOptions, emotion: 'auto' as const } }
       : {}),
