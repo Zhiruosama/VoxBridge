@@ -788,6 +788,7 @@ async fn request_translation_mode(
 
 pub(crate) const INVALID_TRANSLATION: &str = "翻译服务未返回有效译文，请重试或更换模型。";
 
+#[cfg(test)]
 pub(crate) fn is_invalid_translation(error: &str) -> bool {
     error == INVALID_TRANSLATION
         || error
