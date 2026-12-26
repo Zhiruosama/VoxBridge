@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "windows-selection",
+  "description": "Only the Windows workspace can enable selection monitoring",
+  "windows": ["main"],
+  "platforms": ["windows"],
+  "permissions": ["allow-configure-selection-translation"]
+}

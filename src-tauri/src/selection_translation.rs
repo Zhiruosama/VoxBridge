@@ -6,15 +6,16 @@ mod clipboard;
 mod macos;
 #[cfg(target_os = "macos")]
 mod panel;
+#[cfg(target_os = "windows")]
+pub(crate) mod windows;
 
 use crate::providers::TranslationProfile;
 use serde::Deserialize;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use tauri::Manager;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 struct Labels {
     translate: String,
     translating: String,
@@ -23,9 +24,14 @@ struct Labels {
     retry: String,
     copy: String,
     target_language: String,
+    close: String,
+    result: String,
+    copy_result: String,
+    copied: String,
+    copy_failed: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Theme {
     Light,
@@ -33,8 +39,7 @@ enum Theme {
     System,
 }
 
-#[derive(Deserialize)]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[derive(Deserialize, serde::Serialize)]
 struct Language {
     value: String,
     label: String,
@@ -42,11 +47,13 @@ struct Language {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub(crate) struct Configuration {
     profile: TranslationProfile,
     target: String,
     theme: Theme,
+    #[cfg(target_os = "windows")]
+    opacity: f64,
     languages: Vec<Language>,
     labels: Labels,
 }
@@ -70,10 +77,29 @@ pub(crate) async fn configure_selection_translation(
             .map_err(|e| e.to_string())?;
         rx.await.map_err(|e| e.to_string())?
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    return windows::configure(window.app_handle(), configuration).await;
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = configuration;
         Ok(())
+    }
+}
+
+#[tauri::command]
+pub(crate) fn selection_panel_action(
+    window: tauri::WebviewWindow,
+    action: serde_json::Value,
+) -> Result<(), String> {
+    if window.label() != "selection" {
+        return Err("此操作仅限划词窗口。".into());
+    }
+    #[cfg(target_os = "windows")]
+    return windows::action(window.app_handle(), action);
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = action;
+        Err("此平台不支持划词窗口。".into())
     }
 }
 

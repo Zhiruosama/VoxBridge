@@ -21,6 +21,7 @@ export default function Select({
   placeholder = '请选择',
   disabled = false,
   compact = false,
+  open: controlledOpen,
   onOpenChange,
   emptyLabel = '暂无可选项',
 }: {
@@ -32,12 +33,14 @@ export default function Select({
   placeholder?: string;
   disabled?: boolean;
   compact?: boolean;
+  open?: boolean;
   onOpenChange?: (open: boolean) => void;
   emptyLabel?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
   function changeOpen(next: boolean) {
-    setOpen(next);
+    if (controlledOpen === undefined) setLocalOpen(next);
     onOpenChange?.(next);
   }
   const selectedOption = options.find((option) => option.value === value);

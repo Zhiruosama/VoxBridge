@@ -50,7 +50,7 @@ export interface TextOverlaySnapshot {
 export type TextOverlayAction =
   | { action: 'translate' | 'focus' | 'pause' | 'start' }
   | { action: 'automatic'; enabled: boolean }
-  | { action: 'copy'; text: string };
+  | { action: 'copy'; text: string; selectionId?: string };
 export const textOverlayDefaults: TextOverlaySnapshot = {
   appearance: { ...textOverlayAppearanceDefaults },
   version: 0,

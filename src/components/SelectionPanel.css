@@ -1,0 +1,77 @@
+:root[data-overlay='true'] body:has(.selection-shell) {
+  min-width: 0;
+}
+.selection-shell {
+  width: max-content;
+  padding: 6px 8px 10px;
+  color: var(--text);
+}
+/* The Radix menu is portalled to the WebView. Give it room only when open. */
+.selection-shell:has([data-menu-expanded='true']) {
+  min-height: 304px;
+}
+button.selection-offer {
+  min-height: 36px;
+  padding: 6px 14px;
+  color: var(--text);
+  background: var(--raised);
+  border-color: var(--composer-border);
+  border-radius: var(--radius-control);
+  box-shadow:
+    0 2px 6px var(--composer-shadow-near),
+    0 3px 9px var(--composer-shadow-far);
+}
+.text-translation-panel.selection-card {
+  width: 420px;
+  padding: 10px 16px 16px;
+  color: var(--text);
+  background: var(--bg);
+  border-radius: var(--radius-panel);
+  box-shadow:
+    0 2px 6px var(--composer-shadow-near),
+    0 3px 9px var(--composer-shadow-far);
+}
+.selection-card.text-translation-panel::before {
+  box-shadow: none;
+}
+.selection-card .text-translation-result-heading {
+  gap: 2px;
+  margin-right: -6px;
+}
+.selection-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+}
+.selection-card .select-trigger {
+  max-width: 48%;
+}
+.selection-card .text-translation-result {
+  flex: none;
+  min-height: 0;
+  max-height: 216px;
+  margin: 8px 0 0;
+  padding-right: 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.selection-copied {
+  color: var(--good);
+}
+.selection-card .selection-progress,
+.selection-card .selection-failure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 27px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.selection-card .selection-failure {
+  justify-content: space-between;
+  color: var(--danger);
+}

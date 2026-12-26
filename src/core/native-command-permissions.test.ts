@@ -6,6 +6,8 @@ import subtitle from '../../src-tauri/capabilities/subtitle.json';
 import setup from '../../src-tauri/capabilities/setup.json';
 import macChrome from '../../src-tauri/capabilities/macos-chrome.json';
 import macSelection from '../../src-tauri/capabilities/macos-selection.json';
+import winSelection from '../../src-tauri/capabilities/windows-selection.json';
+import selectionPanel from '../../src-tauri/capabilities/selection-panel.json';
 import windowsChrome from '../../src-tauri/capabilities/windows-chrome.json';
 import installerHooks from '../../native/windows/installer-hooks.nsh?raw';
 
@@ -29,12 +31,22 @@ describe('native command permission integration', () => {
     expect(subtitle.permissions).not.toContain('allow-zoom-main-window');
     expect(macChrome.permissions).toHaveLength(2);
   });
-  it('limits selection translation controls to the macOS main window', () => {
+  it('isolates desktop selection monitoring and restricts the Windows panel to current actions', () => {
     expect(macSelection.platforms).toEqual(['macOS']);
     expect(macSelection.windows).toEqual(['main']);
     expect(macSelection.permissions).toEqual([
       'allow-configure-selection-translation',
       'allow-selection-translation-access',
+    ]);
+    expect(winSelection.platforms).toEqual(['windows']);
+    expect(winSelection.windows).toEqual(['main']);
+    expect(winSelection.permissions).toEqual(['allow-configure-selection-translation']);
+    expect(selectionPanel.platforms).toEqual(['windows']);
+    expect(selectionPanel.windows).toEqual(['selection']);
+    expect(selectionPanel.permissions).toEqual([
+      'core:event:allow-listen',
+      'core:event:allow-unlisten',
+      'allow-selection-panel-action',
     ]);
   });
   it('isolates installer commands and excludes saved keys and audio from setup', () => {

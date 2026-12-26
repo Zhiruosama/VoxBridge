@@ -7,7 +7,8 @@ import type { Settings } from '../core/types';
 import { translatedMessage } from '../i18n';
 
 export function useSelectionTranslation(settings: Settings, target: string) {
-  const available = desktop && /Mac/.test(navigator.platform);
+  const windows = desktop && navigator.platform.startsWith('Win');
+  const available = windows || (desktop && /Mac/.test(navigator.platform));
   const [enabled, setEnabled] = useState(false);
   const [trusted, setTrusted] = useState<boolean | null>(null);
   const [error, setError] = useState('');
@@ -25,6 +26,7 @@ export function useSelectionTranslation(settings: Settings, target: string) {
       profile: translationRequestProfile(settings),
       target: defaultLanguage?.value ?? target,
       theme: settings.theme,
+      opacity: settings.textTranslationOpacity,
       languages,
       labels: {
         translate: label('翻译'),
@@ -34,12 +36,17 @@ export function useSelectionTranslation(settings: Settings, target: string) {
         retry: label('重试'),
         copy: label('复制'),
         targetLanguage: label('目标语言'),
+        close: label('关闭窗口'),
+        result: label('译文'),
+        copyResult: label('复制译文'),
+        copied: label('已复制'),
+        copyFailed: label('复制失败，请手动选择译文复制。'),
       },
     };
   }, [settings, target]);
 
   useEffect(() => {
-    if (!available || !enabled) return;
+    if (!available || !enabled || windows) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     async function check() {
@@ -58,7 +65,7 @@ export function useSelectionTranslation(settings: Settings, target: string) {
       disposed = true;
       clearTimeout(timer);
     };
-  }, [available, enabled]);
+  }, [available, enabled, windows]);
 
   const activeConfiguration = enabled && trusted ? configuration : null;
   useEffect(() => {
@@ -82,7 +89,8 @@ export function useSelectionTranslation(settings: Settings, target: string) {
   }, [available, activeConfiguration]);
 
   function changeEnabled(value: boolean) {
-    setTrusted(null);
+    // UI Automation has no macOS-style permission prompt.
+    setTrusted(windows && value ? true : null);
     setEnabled(value);
     setError('');
   }

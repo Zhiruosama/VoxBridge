@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import SubtitleOverlay from './components/SubtitleOverlay';
 import TextTranslationOverlay from './components/TextTranslationOverlay';
+import SelectionPanel from './components/SelectionPanel';
 import Setup from './components/Setup';
 import Uninstall from './components/Uninstall';
 import UpdateSetup from './components/UpdateSetup';
@@ -14,8 +15,10 @@ import './styles.css';
 
 const subtitleWindow = isTauri() && getCurrentWebviewWindow().label === 'subtitle';
 const textWindow = isTauri() && getCurrentWebviewWindow().label === 'text-overlay';
+const selectionWindow = isTauri() && getCurrentWebviewWindow().label === 'selection';
 const setupWindow = isTauri() && getCurrentWebviewWindow().label === 'setup';
-if (subtitleWindow || textWindow) document.documentElement.dataset.overlay = 'true';
+const overlayWindow = subtitleWindow || textWindow || selectionWindow;
+if (overlayWindow) document.documentElement.dataset.overlay = 'true';
 
 function StartupReady() {
   React.useLayoutEffect(() => {
@@ -26,7 +29,7 @@ function StartupReady() {
 
 async function start() {
   let bootstrapError = '';
-  if (isTauri() && !subtitleWindow && !textWindow && !setupWindow) {
+  if (isTauri() && !overlayWindow && !setupWindow) {
     try {
       await bootstrapPrivatePreset((install) => invoke('private_preset', { install }));
     } catch {
@@ -39,6 +42,8 @@ async function start() {
         <SubtitleOverlay />
       ) : textWindow ? (
         <TextTranslationOverlay />
+      ) : selectionWindow ? (
+        <SelectionPanel />
       ) : setupWindow ? (
         new URLSearchParams(location.search).get('mode') === 'uninstall' ? (
           <Uninstall />
@@ -50,7 +55,7 @@ async function start() {
       ) : (
         <App bootstrapError={bootstrapError} />
       )}
-      {!subtitleWindow && !textWindow && <StartupReady />}
+      {!overlayWindow && <StartupReady />}
     </React.StrictMode>,
   );
 }

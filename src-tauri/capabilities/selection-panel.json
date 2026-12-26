@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "selection-panel",
+  "description": "Show selection results and request actions on the current selection only",
+  "windows": ["selection"],
+  "platforms": ["windows"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "allow-selection-panel-action"]
+}

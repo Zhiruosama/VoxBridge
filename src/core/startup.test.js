@@ -7,6 +7,7 @@ function boot({
   reduced = false,
   subtitle = false,
   textOverlay = false,
+  selection = false,
   brokenSettings = false,
   language = 'en',
 } = {}) {
@@ -32,7 +33,13 @@ function boot({
     document: { documentElement: root, getElementById: (id) => elements[id] },
     window: events,
     location: {
-      search: subtitle ? '?window=subtitle' : textOverlay ? '?window=text-overlay' : '',
+      search: subtitle
+        ? '?window=subtitle'
+        : textOverlay
+          ? '?window=text-overlay'
+          : selection
+            ? '?window=selection'
+            : '',
       reload: vi.fn(),
     },
     localStorage: {
@@ -109,6 +116,7 @@ describe('startup handoff', () => {
     expect(subtitle.root.dataset.overlay).toBe('true');
     expect(vi.getTimerCount()).toBe(0);
     expect(boot({ textOverlay: true }).root.dataset.overlay).toBe('true');
+    expect(boot({ selection: true }).root.dataset.overlay).toBe('true');
     expect(vi.getTimerCount()).toBe(0);
     const main = boot({ brokenSettings: true });
     expect(main.root.dataset.theme).toBe('dark');

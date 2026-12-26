@@ -100,6 +100,11 @@ pub fn run() {
                 .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
             let main = builder.build()?;
             #[cfg(target_os = "windows")]
+            {
+                use tauri::Manager;
+                app.manage(selection_translation::windows::Controller::default());
+            }
+            #[cfg(target_os = "windows")]
             // If tray initialization fails, keep a taskbar recovery route.
             let _ = windows_tray::initialize(app.handle());
             #[cfg(target_os = "macos")]
@@ -159,6 +164,7 @@ pub fn run() {
             text_overlay::text_overlay_action,
             selection_translation::read_clipboard_for_translation,
             selection_translation::configure_selection_translation,
+            selection_translation::selection_panel_action,
             selection_translation::selection_translation_access,
             overlay::publish_overlay,
             overlay::read_overlay,
@@ -204,8 +210,12 @@ pub fn run() {
         .on_window_event(|window, event| {
             use tauri::Manager;
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if matches!(window.label(), "subtitle" | "text-overlay") {
+                if matches!(window.label(), "subtitle" | "text-overlay" | "selection") {
                     api.prevent_close();
+                    #[cfg(target_os = "windows")]
+                    if window.label() == "selection" {
+                        selection_translation::windows::dismiss(window.app_handle());
+                    }
                     let _ = window.hide();
                 } else if window.label() == "main" {
                     if window

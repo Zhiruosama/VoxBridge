@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { listen } from '@tauri-apps/api/event';
+import { emitTo, listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import {
@@ -105,9 +105,17 @@ export function useTextTools(
   const actions = useRef<(request: TextOverlayAction) => void>(() => {});
   actions.current = (request) => {
     if (request.action === 'translate') translate();
-    else if (request.action === 'copy')
-      void copy(request.text).catch(() => setMessage('复制失败，请手动选择译文复制。'));
-    else if (request.action === 'pause') changeWatching(false);
+    else if (request.action === 'copy') {
+      const id = request.selectionId;
+      const feedback = (ok: boolean) => {
+        if (id) void emitTo('selection', 'selection-copy', { id, ok }).catch(() => {});
+        if (!ok) setMessage('复制失败，请手动选择译文复制。');
+      };
+      void copy(request.text).then(
+        () => feedback(true),
+        () => feedback(false),
+      );
+    } else if (request.action === 'pause') changeWatching(false);
     else if (request.action === 'start') changeWatching(true);
     else if (request.action === 'automatic') changeAutomatic(request.enabled);
     else {

@@ -82,6 +82,7 @@ fn main() {
             "text_overlay_action",
             "read_clipboard_for_translation",
             "configure_selection_translation",
+            "selection_panel_action",
             "selection_translation_access",
             "publish_overlay",
             "read_overlay",
