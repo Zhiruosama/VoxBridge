@@ -124,6 +124,7 @@ import {
   translateSpeech,
 } from './bridge';
 
+import { commitSettings } from './core/settings-commit';
 import { mergeQuickChanges, textToolSettings } from './core/settings-draft';
 import { captureSourceKey, captureSourceLabel } from './core/capture-sources';
 import {
@@ -824,12 +825,10 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     }
   }
 
-  function persist(next: Settings, silent = false, fromPanel = false) {
+  function persist(next: Settings, silent = false) {
     try {
       saveSettings(next);
-      setDraftSettings((current) =>
-        fromPanel ? next : mergeQuickChanges(current, settings, next),
-      );
+      setDraftSettings((current) => mergeQuickChanges(current, settings, next));
       setSavedSettings(next);
       recordDiagnostic({ operation: 'frontend', kind: 'state', phase: 'settings_saved' });
       if (!silent) notify('已保存');
@@ -845,15 +844,11 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
       return false;
     }
   }
-  async function savePanelSettings(next: Settings) {
-    const previous = settings.composer.playbackShortcut ?? '';
-    const shortcut = next.composer.playbackShortcut?.trim() ?? '';
-    if (shortcut !== previous) await configurePlaybackShortcut(shortcut);
-    const composer = { ...next.composer };
-    if (shortcut) composer.playbackShortcut = shortcut;
-    else delete composer.playbackShortcut;
-    if (!persist({ ...next, composer }, false, true) && shortcut !== previous)
-      await configurePlaybackShortcut(previous);
+  async function savePanelSettings(next: Settings, changeCredential?: () => Promise<void>) {
+    const saved = await commitSettings(settings, next, configurePlaybackShortcut, changeCredential);
+    setDraftSettings(saved);
+    setSavedSettings(saved);
+    recordDiagnostic({ operation: 'frontend', kind: 'state', phase: 'settings_saved' });
   }
   function persistAutomaticUpdates(enabled: boolean) {
     try {

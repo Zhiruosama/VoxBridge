@@ -424,8 +424,13 @@ export function loadSettings(): Settings {
   return backup ? parseSettings(JSON.parse(backup)) : structuredClone(defaults);
 }
 export function saveSettings(settings: Settings) {
+  writeSettingsWithRollback(settings);
+}
+
+export function writeSettingsWithRollback(settings: Settings) {
   const next = JSON.stringify(parseSettings(settings));
   const previous = localStorage.getItem(storageKey);
+  const backup = localStorage.getItem(backupKey);
   if (previous && previous !== next) {
     let valid = false;
     try {
@@ -440,4 +445,11 @@ export function saveSettings(settings: Settings) {
   }
   // If the backup cannot be written, leave the current settings untouched.
   localStorage.setItem(storageKey, next);
+  return () => {
+    if (localStorage.getItem(storageKey) !== next) throw new Error('设置已变更。');
+    if (previous === null) localStorage.removeItem(storageKey);
+    else localStorage.setItem(storageKey, previous);
+    if (backup === null) localStorage.removeItem(backupKey);
+    else localStorage.setItem(backupKey, backup);
+  };
 }

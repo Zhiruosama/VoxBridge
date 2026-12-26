@@ -84,7 +84,7 @@ export default function SettingsPanel({
   savedSettings: Settings;
   onDraftChange: Dispatch<SetStateAction<Settings>>;
   onAutomaticUpdatesChange: (enabled: boolean) => void;
-  onSave: (settings: Settings) => Promise<void>;
+  onSave: (settings: Settings, changeCredential?: () => Promise<void>) => Promise<void>;
   notify: (message: string) => void;
   onDiagnostics: () => void;
   onRefreshApplications: () => Promise<void>;
@@ -212,14 +212,14 @@ export default function SettingsPanel({
     try {
       if (mode === 'clear') await removeCredential(profile.id);
       else {
-        await setCredential(profile.id, secret);
-        await onSave(draft);
+        await onSave(draft, () => setCredential(profile.id, secret));
       }
       setSecret('');
       await refreshKeyState();
       notify(mode === 'clear' ? '已移除保存的密钥。' : '密钥已保存，下次启动自动可用。');
     } catch (error) {
       setKeyError(String(error));
+      notify(t('保存失败：{0}', String(error)));
       await refreshKeyState().catch(() => {});
     } finally {
       setBusy(false);
@@ -244,10 +244,9 @@ export default function SettingsPanel({
     setBusy(true);
     try {
       const next = removeProviderProfile(draft, profile.id, crypto.randomUUID());
-      await removeCredential(profile.id);
+      await onSave(next, () => removeCredential(profile.id));
       setSecret('');
       setDeletingProfile(null);
-      await onSave(next);
       notify('配置及已保存的密钥已删除。');
     } catch (error) {
       notify(String(error));
@@ -261,15 +260,15 @@ export default function SettingsPanel({
     setBusy(true);
     setKeyError('');
     try {
+      await onSave(draft, savingKey ? () => setCredential(profile.id, secret) : undefined);
       if (savingKey) {
-        await setCredential(profile.id, secret);
         setSecret('');
         await refreshKeyState();
       }
-      await onSave(draft);
+      notify('已保存');
     } catch (error) {
       if (savingKey) setKeyError(String(error));
-      else notify(String(error));
+      notify(t('保存失败：{0}', String(error)));
     } finally {
       setBusy(false);
     }
