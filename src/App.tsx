@@ -713,6 +713,10 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     if (listeningRef.current !== event.sessionId) return;
     if (listenStoppingRef.current && !acceptDuringDrain(event)) return;
     if (!listenEpochRef.current.accept(event)) return;
+    if (listenEpochRef.current.startsSession(event)) {
+      conversation.current.clear();
+      setSession({ id: event.sessionId, segments: [] });
+    }
     if (event.type === 'transcript') {
       if (event.final) conversation.current.remember(event.segmentId, 'remote', event.text);
       const speaker = event.final ? listenEpochRef.current.speaker(event.speakerId) : undefined;
@@ -743,7 +747,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
       setTranslationMetrics(null);
       setRecognitionMetrics(null);
       captureSignalRef.current = new CaptureSignalMonitor();
-      setSession(discardUnfinished);
+      setSession((state) => (state.id === event.sessionId ? discardUnfinished(state) : state));
     } else if (event.type === 'sourceChanged') {
       setCaptureSourceId(captureSourceKey(event.source));
       setCaptureSources((sources) => [
@@ -782,8 +786,6 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     setRecognitionMetrics(null);
     setListenHealth('waiting');
     setListenError('');
-    conversation.current.clear();
-    setSession({ id, segments: [] });
     try {
       await startListening(
         {
@@ -807,7 +809,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     } finally {
       if (listeningRef.current === id) {
         listeningRef.current = null;
-        setSession(endSession);
+        setSession((state) => (state.id === id ? endSession(state) : state));
         setListenPhase('idle');
       }
     }
@@ -824,8 +826,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
       if (listeningRef.current !== id) return;
       setListenError(String(error));
       listenStoppingRef.current = false;
-      setSession((state) => ({ ...state, id }));
-      setListenPhase('running');
+      setListenPhase(session.id === id ? 'running' : 'starting');
     }
   }
 
