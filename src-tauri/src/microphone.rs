@@ -519,6 +519,36 @@ fn record(
     Ok(samples)
 }
 
+async fn record_realtime(
+    token: &CancellationToken,
+    ready: tokio::sync::oneshot::Receiver<()>,
+    recognition: impl std::future::Future<Output = Result<(), String>>,
+    record: impl FnOnce() -> Result<Vec<i16>, String> + Send + 'static,
+) -> Result<Vec<i16>, String> {
+    let capture = async {
+        tokio::select! { biased;
+            _ = token.cancelled() => return Ok(None),
+            // A failed handshake drops the sender. Its sanitized error comes from recognition.
+            result = ready => if result.is_err() { return Ok(None); },
+        }
+        let result = tokio::task::spawn_blocking(record)
+            .await
+            .map_err(|_| "录音任务失败。".to_string())
+            .and_then(|result| result);
+        if result.is_err() {
+            token.cancel();
+        }
+        result.map(Some)
+    };
+    let (captured, recognized) = tokio::join!(capture, recognition);
+    let samples = captured?;
+    if token.is_cancelled() {
+        return Err("录音已取消。".into());
+    }
+    recognized?;
+    samples.ok_or_else(|| "语音识别未就绪。".into())
+}
+
 #[tauri::command]
 pub async fn start_voice_input(
     request_id: String,
@@ -548,18 +578,6 @@ pub async fn start_voice_input(
         let (tx, rx) = tokio::sync::mpsc::channel(64);
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         let mut sentences = std::collections::BTreeMap::new();
-        let capture = async {
-            tokio::select! { _ = token.cancelled() => return Err("录音已取消。".into()), result = ready_rx => result.map_err(|_| "语音识别未就绪。")? }
-            let result = tokio::task::spawn_blocking(move || {
-                record(device_id, capture_token, finished, on_progress, Some(tx))
-            })
-            .await
-            .map_err(|_| "录音任务失败。")?;
-            if result.is_err() {
-                token.cancel();
-            }
-            result
-        };
         let recognition = crate::asr::realtime::recognize_stream_with_language(
             &profile,
             language.as_deref().unwrap_or("自动识别"),
@@ -574,12 +592,10 @@ pub async fn start_voice_input(
                 Ok(())
             },
         );
-        let (captured, recognized) = tokio::join!(capture, recognition);
-        let samples = captured?;
-        recognized?;
-        if token.is_cancelled() {
-            return Err("录音已取消。".into());
-        }
+        let samples = record_realtime(&token, ready_rx, recognition, move || {
+            record(device_id, capture_token, finished, on_progress, Some(tx))
+        })
+        .await?;
         let text = sentences.into_values().collect::<Vec<_>>().join(" ");
         if text.trim().is_empty() {
             return Err("没有识别出语音，请重试。".into());
@@ -620,6 +636,94 @@ pub async fn start_voice_input(
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn realtime_handshake_rejection_surfaces_the_sanitized_service_error() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        for (status, reason) in [(401, "认证失败"), (429, "限流")] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let profile: AsrProfile = serde_json::from_value(serde_json::json!({
+                "id":"test-asr", "stage":"asr", "adapter":"qwen_dashscope_asr",
+                "baseUrl":format!("ws://{}", listener.local_addr().unwrap()), "modelId":"test"
+            }))
+            .unwrap();
+            let server = async {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut bytes = vec![];
+                while !bytes.ends_with(b"\r\n\r\n") {
+                    bytes.push(stream.read_u8().await.unwrap());
+                }
+                stream
+                    .write_all(
+                        format!("HTTP/1.1 {status} Rejected\r\nContent-Length: 7\r\n\r\nprivate")
+                            .as_bytes(),
+                    )
+                    .await
+                    .unwrap();
+            };
+            let token = CancellationToken::new();
+            let (_audio, receiver) = tokio::sync::mpsc::channel(1);
+            let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+            let recognition = crate::asr::realtime::recognize_stream(
+                &profile,
+                "fixture-key",
+                &token,
+                receiver,
+                ready_tx,
+                |_| Ok(()),
+            );
+            let recording = record_realtime(&token, ready_rx, recognition, || {
+                panic!("unexpected recording")
+            });
+            let ((), result) = tokio::join!(server, recording);
+            let error = result.unwrap_err();
+            assert!(
+                error.contains(reason) && error.contains(&status.to_string()),
+                "{error}"
+            );
+            assert!(!error.contains("private") && !error.contains("fixture-key"));
+        }
+    }
+
+    #[tokio::test]
+    async fn realtime_startup_preserves_timeout_and_prioritizes_user_cancellation() {
+        for cancel in [false, true] {
+            let token = CancellationToken::new();
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let recognition = async {
+                drop(tx);
+                if cancel {
+                    token.cancel();
+                }
+                Err("实时 ASR 启动超时。".into())
+            };
+            let result =
+                record_realtime(&token, rx, recognition, || panic!("unexpected recording")).await;
+            assert_eq!(
+                result.unwrap_err(),
+                if cancel {
+                    "录音已取消。"
+                } else {
+                    "实时 ASR 启动超时。"
+                }
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn realtime_device_failure_cancels_recognition_without_hiding_the_cause() {
+        let token = CancellationToken::new();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        tx.send(()).unwrap();
+        let recognition = async {
+            token.cancelled().await;
+            Ok(())
+        };
+        let error = record_realtime(&token, rx, recognition, || Err("麦克风已断开。".into()))
+            .await
+            .unwrap_err();
+        assert_eq!(error, "麦克风已断开。");
+    }
+
     #[test]
     fn auto_input_skips_own_output_but_explicit_choices_are_never_replaced() {
         let devices = vec![
