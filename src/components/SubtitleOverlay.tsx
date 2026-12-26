@@ -3,7 +3,7 @@ import BilingualToggle from './BilingualToggle';
 import OverlayResizeHandles from './OverlayResizeHandles';
 import { t, setUiLanguage, useUiLanguage } from '../i18n';
 import OverlayVoiceControls from './OverlayVoiceControls';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { focusMain, readOverlay, stopOverlayListening, overlayVoiceAction } from '../bridge';
 import { newerOverlay, subtitleDefaults } from '../core/overlay';
@@ -30,7 +30,13 @@ export default function SubtitleOverlay() {
   const [editorContainer, setEditorContainer] = useState<HTMLDivElement | null>(null);
   const reading = useReadingFollow(snapshot, snapshot.sessionId, snapshot.mode);
   const [hiddenThrough, setHiddenThrough] = useState<Set<string>>(new Set());
-  const lines = snapshot.lines.filter((line) => !hiddenThrough.has(line.segmentId));
+  const lines = useMemo(
+    () =>
+      hiddenThrough.size
+        ? snapshot.lines.filter((line) => !hiddenThrough.has(line.segmentId))
+        : snapshot.lines,
+    [snapshot.lines, hiddenThrough],
+  );
   useEffect(() => {
     document.documentElement.dataset.overlay = 'true';
     let disposed = false;

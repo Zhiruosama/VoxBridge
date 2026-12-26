@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
-import CaptionFeed from '../components/CaptionFeed';
+import CaptionFeed, { sameCaptionGroup } from '../components/CaptionFeed';
 import {
   assignParagraph,
   captionGroups,
@@ -37,6 +37,37 @@ function three() {
 const lines = (state: Session) => workspaceCaptions(state.segments, defaults.captionColors);
 
 describe('caption display projection', () => {
+  it('reuses cloned caption groups but refreshes every displayed field and locale', () => {
+    const group = {
+      lines: lines(three()),
+      layout: 'paragraph',
+      scope: 'workspace',
+      content: 'bilingual',
+      language: 'zh-CN',
+    } as const;
+    expect(sameCaptionGroup(group, structuredClone(group))).toBe(true);
+    expect(sameCaptionGroup(group, { ...group, language: 'en' })).toBe(false);
+    expect(sameCaptionGroup(group, { ...group, layout: 'sentence' })).toBe(false);
+    expect(sameCaptionGroup(group, { ...group, scope: 'overlay' })).toBe(false);
+    expect(sameCaptionGroup(group, { ...group, content: 'translation' })).toBe(false);
+    expect(sameCaptionGroup(group, { ...group, lines: group.lines.slice(1) })).toBe(false);
+    for (const update of [
+      { translation: '新译文' },
+      { translationState: 'failed' as const },
+      { source: 'corrected' },
+      { segmentId: 'other' },
+      { paragraphId: 'other' },
+      { speaker: 2 },
+      { time: 'updated' },
+      { final: false },
+      { color: '#123456' },
+    ]) {
+      const next = structuredClone(group);
+      Object.assign(next.lines[1], update);
+      expect(sameCaptionGroup(group, next)).toBe(false);
+    }
+  });
+
   it('groups at most three committed members and leaves the partial tail independent', () => {
     let state = three();
     state = add(state, 'partial', 'Still speaking', 0, false);
