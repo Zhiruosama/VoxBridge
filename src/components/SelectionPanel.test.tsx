@@ -13,6 +13,7 @@ const snapshot: SelectionView = {
     translate: 'Translate',
     translating: 'Translating…',
     failed: 'Translation failed',
+    selectionFailed: 'Select the text again',
     retry: 'Retry',
     result: 'Translation',
     copyResult: 'Copy translation',
@@ -50,6 +51,17 @@ it('only offers retry on failure and renders translations as inert text', () => 
   expect(result).toContain('--text-panel-opacity:85%');
   expect(result).toContain('text-translation-result-heading');
   expect(result).not.toContain('disabled');
+});
+
+it('disables repeated clicks during verification and never offers retry or a target for changed text', () => {
+  const checking = render({ phase: 'checking' });
+  expect(checking).toContain('aria-busy="true"');
+  expect(checking).toContain('disabled');
+  expect(checking).not.toContain('Target language');
+  const changed = render({ phase: 'selectionFailed' });
+  expect(changed).toContain('Select the text again');
+  expect(changed).toContain('Close');
+  expect(changed).not.toMatch(/Translate|Target language|Retry|Copy/);
 });
 
 it('only confirms a successful clipboard write', () => {

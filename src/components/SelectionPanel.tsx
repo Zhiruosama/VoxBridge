@@ -11,6 +11,8 @@ export interface SelectionView {
   opacity: number;
   content:
     | { phase: 'offer' }
+    | { phase: 'checking' }
+    | { phase: 'selectionFailed' }
     | { phase: 'loading' }
     | { phase: 'failed' }
     | { phase: 'result'; result: string };
@@ -20,6 +22,7 @@ export interface SelectionView {
     | 'translate'
     | 'translating'
     | 'failed'
+    | 'selectionFailed'
     | 'retry'
     | 'result'
     | 'copyResult'
@@ -127,6 +130,11 @@ export function SelectionCard({ view, copied }: { view: SelectionView; copied?: 
   const [expand, setExpand] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (content.phase !== 'selectionFailed') return;
+    const timeout = setTimeout(() => send({ type: 'close', id }), 6000);
+    return () => clearTimeout(timeout);
+  }, [content.phase, id]);
   // Radix closes its menu on window resize. Reserve space in the native
   // window before mounting the portal, including for a one-line result.
   useLayoutEffect(() => {
@@ -142,11 +150,34 @@ export function SelectionCard({ view, copied }: { view: SelectionView; copied?: 
     ready();
     return () => window.removeEventListener('resize', ready);
   }, [expand]);
-  if (content.phase === 'offer') {
+  if (content.phase === 'offer' || content.phase === 'checking') {
+    const checking = content.phase === 'checking';
     return (
-      <button className="selection-offer" onClick={() => send({ type: 'translate', id })}>
-        <Languages size={16} /> {labels.translate}
+      <button
+        className="selection-offer"
+        disabled={checking}
+        aria-busy={checking}
+        onClick={() => send({ type: 'translate', id })}
+      >
+        {checking ? <LoaderCircle size={16} className="status-spinner" /> : <Languages size={16} />}
+        {labels.translate}
       </button>
+    );
+  }
+  if (content.phase === 'selectionFailed') {
+    return (
+      <section className="text-translation-panel selection-card">
+        <div className="selection-failure" role="alert">
+          {labels.selectionFailed}
+          <button
+            className="icon-button"
+            aria-label={labels.close}
+            onClick={() => send({ type: 'close', id })}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      </section>
     );
   }
   const copyLabel = copied ? labels.copied : labels.copyResult;

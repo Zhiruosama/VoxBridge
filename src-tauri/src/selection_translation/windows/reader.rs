@@ -133,7 +133,7 @@ mod tests {
         use windows::{
             core::w,
             Win32::{
-                Foundation::{LPARAM, WPARAM},
+                Foundation::{HWND, LPARAM, WPARAM},
                 UI::WindowsAndMessaging::*,
             },
         };
@@ -155,6 +155,8 @@ mod tests {
                 None,
             )
             .unwrap();
+            const EM_SETSEL: u32 = 0x00b1;
+            let mut editor = 0usize;
             for (y, style) in [(0, 0), (40, ES_PASSWORD)] {
                 let edit = CreateWindowExW(
                     WINDOW_EX_STYLE::default(),
@@ -171,15 +173,30 @@ mod tests {
                     None,
                 )
                 .unwrap();
-                const EM_SETSEL: u32 = 0x00b1;
+                if style == 0 {
+                    editor = edit.0 as usize;
+                }
                 SendMessageW(edit, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(8)));
             }
             let _ = ShowWindow(host, SW_SHOWNOACTIVATE);
-            let worker = std::thread::spawn(|| {
+            let worker = std::thread::spawn(move || {
                 let pid = std::process::id();
                 let point = POINT { x: 100, y: 90 };
+                let original = lookup(pid, point);
+                // Change and clear the selection without a mouse or foreground event.
+                let reread = |end| {
+                    SendMessageW(
+                        HWND(editor as _),
+                        EM_SETSEL,
+                        Some(WPARAM(0)),
+                        Some(LPARAM(end)),
+                    );
+                    lookup(pid, point)
+                };
                 (
-                    lookup(pid, point),
+                    original,
+                    reread(5),
+                    reread(0),
                     lookup(pid, POINT { x: 100, y: 130 }),
                     lookup(pid + 1, point),
                 )
@@ -196,7 +213,13 @@ mod tests {
             assert!(worker.is_finished());
             assert_eq!(
                 worker.join().unwrap(),
-                (Some("Selected".into()), None, None)
+                (
+                    Some("Selected".into()),
+                    Some("Selec".into()),
+                    None,
+                    None,
+                    None
+                )
             );
         }
     }

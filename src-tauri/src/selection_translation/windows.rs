@@ -36,6 +36,7 @@ enum Event {
     Pointer(u32, POINT, u32),
     Foreground(usize),
     Selected(u64, Source, POINT, String),
+    Verified(String, Option<String>),
     Finished(String, Result<String, String>),
     Action(Action),
     Dismiss,
@@ -131,6 +132,19 @@ struct Source {
     pid: u32,
 }
 impl Source {
+    fn contains(self, point: POINT) -> bool {
+        unsafe {
+            let hwnd = GetAncestor(WindowFromPoint(point), GA_ROOT);
+            let mut pid = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            hwnd.0 as usize == self.hwnd && pid == self.pid
+        }
+    }
+
+    fn active_or_panel(self, panel: usize) -> bool {
+        unsafe { GetForegroundWindow() }.0 as usize == panel || Self::current() == Some(self)
+    }
+
     fn current() -> Option<Self> {
         unsafe {
             let hwnd = GetForegroundWindow();
@@ -142,6 +156,23 @@ impl Source {
             })
         }
     }
+}
+
+// Share one permit across discovery and confirmation. Keep it in the blocking
+// worker even if the UI stops waiting for an unresponsive accessibility provider.
+async fn read_selection(source: Source, point: POINT) -> Option<String> {
+    static READER: Semaphore = Semaphore::const_new(1);
+    let permit = READER.acquire().await.ok()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        if !source.contains(point) {
+            return None;
+        }
+        reader::lookup(source.pid, point)
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 struct Runtime {
@@ -168,12 +199,27 @@ struct Selection {
 #[serde(tag = "phase", content = "result", rename_all = "camelCase")]
 enum Phase {
     Offer,
+    Checking,
+    SelectionFailed,
     Loading,
     Failed,
     Result(String),
 }
 
 impl Selection {
+    fn confirmed(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::Loading | Phase::Failed | Phase::Result(_)
+        )
+    }
+
+    fn matches_verification(&self, id: &str, text: Option<&str>) -> Option<bool> {
+        // A stale result must not reject a newer selection either.
+        (self.id == id && matches!(self.phase, Phase::Checking))
+            .then_some(text == Some(self.text.as_str()))
+    }
+
     fn finish(&mut self, id: &str, result: Result<String, String>) -> bool {
         if self.id != id || !matches!(self.phase, Phase::Loading) {
             return false;
@@ -247,6 +293,24 @@ impl Runtime {
                 });
                 self.publish();
             }
+            Event::Verified(id, text) => {
+                let Some(s) = self.selection.as_mut() else {
+                    return;
+                };
+                let Some(matches) = s.matches_verification(&id, text.as_deref()) else {
+                    return;
+                };
+                if !s.source.active_or_panel(self.hwnd) {
+                    self.dismiss();
+                } else if matches && s.source.contains(s.point) {
+                    let target = s.target.clone();
+                    self.translate(target);
+                } else {
+                    s.text.clear();
+                    s.phase = Phase::SelectionFailed;
+                    self.publish();
+                }
+            }
             Event::Finished(id, result) => {
                 if self
                     .selection
@@ -267,26 +331,34 @@ impl Runtime {
         let tx = self.tx.clone();
         self.inspection = Some(tauri::async_runtime::spawn(async move {
             // Allow mouse-up to commit, then retry once for lazy document trees.
-            // A blocked third-party provider cannot accumulate worker threads.
-            static READER: Semaphore = Semaphore::const_new(1);
             for delay in [80, 550] {
                 tokio::time::sleep(Duration::from_millis(delay)).await;
-                let Ok(permit) = READER.acquire().await else {
-                    return;
-                };
                 if Source::current() != Some(source) {
                     return;
                 }
-                let result = tauri::async_runtime::spawn_blocking(move || {
-                    let _permit = permit;
-                    reader::lookup(source.pid, point)
-                })
-                .await;
-                if let Ok(Some(text)) = result {
+                if let Some(text) = read_selection(source, point).await {
                     let _ = tx.send(Event::Selected(generation, source, point, text));
                     return;
                 }
             }
+        }));
+    }
+
+    fn verify(&mut self) {
+        let Some(s) = self.selection.as_mut() else {
+            return;
+        };
+        s.phase = Phase::Checking;
+        let (id, source, point) = (s.id.clone(), s.source, s.point);
+        self.publish();
+        let tx = self.tx.clone();
+        self.inspection = Some(tauri::async_runtime::spawn(async move {
+            // Keyboard edits and selection changes need not generate any mouse event.
+            let text = tokio::time::timeout(Duration::from_secs(3), read_selection(source, point))
+                .await
+                .ok()
+                .flatten();
+            let _ = tx.send(Event::Verified(id, text));
         }));
     }
 
@@ -303,8 +375,7 @@ impl Runtime {
 
     fn act(&mut self, action: Action) {
         let Some(s) = &self.selection else { return };
-        let foreground = unsafe { GetForegroundWindow() }.0 as usize;
-        if foreground != self.hwnd && Source::current() != Some(s.source) {
+        if !s.source.active_or_panel(self.hwnd) {
             self.dismiss();
             return;
         }
@@ -326,14 +397,15 @@ impl Runtime {
                     );
                 }
             }
-            Action::Translate { id }
-                if id == s.id && matches!(s.phase, Phase::Offer | Phase::Failed) =>
-            {
+            Action::Translate { id } if id == s.id && matches!(s.phase, Phase::Offer) => {
+                self.verify();
+            }
+            Action::Translate { id } if id == s.id && matches!(s.phase, Phase::Failed) => {
                 self.translate(s.target.clone());
             }
             Action::Target { id, target }
                 if id == s.id
-                    && !matches!(s.phase, Phase::Offer)
+                    && s.confirmed()
                     && target != s.target
                     && self.config.languages.iter().any(|l| l.value == target) =>
             {
@@ -427,6 +499,34 @@ fn placement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_translation_requires_the_current_offer_and_unchanged_selection() {
+        let mut s = Selection {
+            source: Source { hwnd: 1, pid: 2 },
+            point: POINT::default(),
+            text: "A".into(),
+            target: "简体中文".into(),
+            id: "current".into(),
+            phase: Phase::Offer,
+        };
+        assert!(!s.confirmed());
+        assert_eq!(s.matches_verification("current", Some("A")), None);
+        s.phase = Phase::Checking;
+        assert!(!s.confirmed());
+        assert_eq!(s.matches_verification("old", Some("A")), None);
+        assert_eq!(s.matches_verification("current", Some("B")), Some(false));
+        assert_eq!(s.matches_verification("current", None), Some(false));
+        assert_eq!(s.matches_verification("current", Some("A")), Some(true));
+        s.phase = Phase::SelectionFailed;
+        assert!(!s.confirmed());
+        assert_eq!(s.matches_verification("current", Some("A")), None);
+        for phase in [Phase::Loading, Phase::Failed, Phase::Result("ok".into())] {
+            s.phase = phase;
+            assert!(s.confirmed());
+            assert_eq!(s.matches_verification("current", Some("A")), None);
+        }
+    }
 
     #[test]
     fn switching_targets_discards_stale_completions() {
