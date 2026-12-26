@@ -280,6 +280,37 @@ export default function ListeningStatus({
   );
 }
 
+export function BackgroundListening({
+  phase,
+  settings,
+  onStop,
+}: {
+  phase: ListeningPhase;
+  settings: boolean;
+  onStop: () => void;
+}) {
+  if (phase === 'idle') return null;
+  const status = t(
+    phase === 'recovering'
+      ? '正在恢复'
+      : phase === 'starting'
+        ? '正在连接'
+        : phase === 'stopping'
+          ? '正在停止'
+          : '字幕监听中',
+  );
+  return (
+    <div className="toolbar-actions">
+      <span className="background-listening" role="status">
+        {settings ? t('{0} · 服务和语言更改下次监听生效', status) : status}
+      </span>
+      <button onClick={onStop} disabled={phase === 'stopping'}>
+        {t(phase === 'stopping' ? '正在停止…' : '停止监听')}
+      </button>
+    </div>
+  );
+}
+
 export function ListeningNotice({
   message,
   overlay = false,

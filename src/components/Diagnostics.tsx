@@ -11,11 +11,13 @@ import CaptureDiagnostic from './CaptureDiagnostic';
 import AsrDiagnostic from './AsrDiagnostic';
 
 export default function Diagnostics({
+  listening,
   runtime,
   notify,
   settings,
   onSave,
 }: {
+  listening: boolean;
   runtime: RuntimeInfo | null;
   notify: (message: string) => void;
   settings: Settings;
@@ -180,7 +182,13 @@ export default function Diagnostics({
           </p>
         )}
       </section>
-      <CaptureDiagnostic enabled={desktop && runtime?.nativeCapture === true} />
+      {listening ? (
+        <p className="diagnostic-feedback" role="status">
+          {t('如需测试应用声音采集，请先停止字幕监听。')}
+        </p>
+      ) : (
+        <CaptureDiagnostic enabled={desktop && runtime?.nativeCapture === true} />
+      )}
       <AsrDiagnostic settings={settings} />
       <section className="preference-section" aria-labelledby="diagnostic-logs-heading">
         <h2 id="diagnostic-logs-heading">{t('本机诊断日志')}</h2>

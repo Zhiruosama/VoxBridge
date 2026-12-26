@@ -63,6 +63,7 @@ import Select from './components/Select';
 import AppNotices from './components/AppNotices';
 import ListeningStatus, {
   ListeningNotice,
+  BackgroundListening,
   type ListeningProgress,
 } from './components/ListeningStatus';
 import {
@@ -1141,16 +1142,6 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
       notify('请先结束或取消录音。');
       return false;
     }
-    if (composer.busy) {
-      void stopComposer();
-      notify('正在停止当前操作，结束后可进入设置。');
-      return false;
-    }
-    if (listeningRef.current && section !== 'tts') {
-      void endListening();
-      notify('正在停止监听，结束后可进入设置。');
-      return false;
-    }
     if (page === 'workspace' || page === 'text') {
       previousWorkspace.current = page;
       setSettingsSidebar(true);
@@ -1372,6 +1363,13 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
               </button>
             </div>
           )}
+          {page !== 'workspace' && (
+            <BackgroundListening
+              phase={listenPhase}
+              settings={page === 'settings'}
+              onStop={() => void endListening()}
+            />
+          )}
           {page === 'diagnostics' && (
             <button className="subtle" onClick={() => openSettings()}>
               {t('返回设置')}
@@ -1414,12 +1412,18 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
                 onDiagnostics={() => setPage('diagnostics')}
                 onRefreshApplications={refreshCaptureSources}
                 refreshingApplications={refreshingSources}
-                captureSupported={runtime?.nativeCapture === true}
+                captureSupported={!listening && runtime?.nativeCapture === true}
               />
             </>
           )}
           {page === 'diagnostics' && (
-            <Diagnostics runtime={runtime} notify={notify} settings={settings} onSave={persist} />
+            <Diagnostics
+              listening={listening}
+              runtime={runtime}
+              notify={notify}
+              settings={settings}
+              onSave={persist}
+            />
           )}
           {page === 'workspace' && (
             <>
@@ -1606,7 +1610,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
                     <div className="composer-preferences">
                       <button
                         className="model-button"
-                        disabled={busy || listening || Boolean(voice)}
+                        disabled={busy || Boolean(voice)}
                         onClick={() => openSettings('translation')}
                         aria-description={t('配置翻译模型')}
                       >

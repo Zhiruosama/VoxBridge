@@ -1,4 +1,7 @@
 {
+  "{0} · 服务和语言更改下次监听生效": "{0} · Service and language changes apply next session.",
+  "字幕监听中": "Listening for captions",
+  "如需测试应用声音采集，请先停止字幕监听。": "Stop listening for captions before testing app audio capture.",
   "丢弃草稿以重新录音": "Discard draft to record again",
   "未能还原全部设置，请重新打开应用并检查配置和快捷键。": "Could not restore all settings. Reopen the app and check your configuration and shortcuts.",
   "昵称表管理": "Manage nicknames",
@@ -305,8 +308,6 @@
   "橙色": "Orange",
   "正在停止": "Stopping",
   "正在停止…": "Stopping…",
-  "正在停止当前操作，结束后可进入设置。": "Stopping the current task before opening Settings.",
-  "正在停止监听，结束后可进入设置。": "Stopping listening before opening Settings.",
   "正在停止测试音…": "Stopping test tone…",
   "正在初始化，请留意系统权限提示": "Initializing. Check for system permission prompts.",
   "正在恢复": "Reconnecting",
