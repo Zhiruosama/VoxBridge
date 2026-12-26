@@ -6,6 +6,46 @@ fn insert(tx: &CaptionSender, caption: QueuedCaption) {
 }
 
 #[tokio::test(start_paused = true)]
+async fn regression_expires_old_jobs_while_all_slots_are_busy_with_newer_turns() {
+    let token = CancellationToken::new();
+    let (tx, rx) = channel(8);
+    for id in 1..=3 {
+        insert(&tx, caption(id).into());
+    }
+    let start = Instant::now();
+    let worker = translate_chunks(
+        &token,
+        rx,
+        CHAT_BUDGET,
+        |s, _| {
+            assert_ne!(s.id, 4, "stale request started");
+            async { std::future::pending().await }
+        },
+        |s, result| {
+            assert!(result.is_err());
+            if s.id == 4 {
+                assert_eq!(start.elapsed(), CHAT_BUDGET + Duration::from_secs(1));
+                token.cancel();
+            }
+            Ok(())
+        },
+        |_| Ok(()),
+    );
+    let feed = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        insert(&tx, caption(4).into());
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        for id in 5..=7 {
+            insert(&tx, caption(id).into());
+        }
+        drop(tx);
+    };
+    let (result, ()) = tokio::join!(worker, feed);
+    result.unwrap();
+    assert!(token.is_cancelled());
+}
+
+#[tokio::test(start_paused = true)]
 async fn backlog_prefers_current_speech_and_bounds_wait_including_retries() {
     let token = CancellationToken::new();
     let (tx, rx) = channel(8);
@@ -65,9 +105,9 @@ async fn recent_caption_overtakes_backlog_before_expiry() {
     tokio::time::advance(PRIORITIZE_AFTER).await;
     insert(&tx, caption(2).into());
     drop(tx);
-    assert_eq!(rx.recv().await.unwrap().sentence.id, 2);
-    assert_eq!(rx.recv().await.unwrap().sentence.id, 1);
-    assert!(rx.recv().await.is_none());
+    assert_eq!(rx.recv(true, CHAT_BUDGET).await.unwrap().sentence.id, 2);
+    assert_eq!(rx.recv(true, CHAT_BUDGET).await.unwrap().sentence.id, 1);
+    assert!(rx.recv(true, CHAT_BUDGET).await.is_none());
 }
 
 fn caption(id: u64) -> Sentence {
@@ -258,9 +298,9 @@ async fn full_translation_queue_marks_the_skipped_caption_and_admits_later_work(
     })
     .unwrap();
     assert_eq!(skipped, vec![1]);
-    assert_eq!(rx.recv().await.unwrap().sentence.id, 2);
+    assert_eq!(rx.recv(true, CHAT_BUDGET).await.unwrap().sentence.id, 2);
     enqueue_caption(&tx, caption(3).into(), |_| panic!("queue has recovered")).unwrap();
-    assert_eq!(rx.recv().await.unwrap().sentence.id, 3);
+    assert_eq!(rx.recv(true, CHAT_BUDGET).await.unwrap().sentence.id, 3);
     drop(rx);
     assert!(enqueue_caption(&tx, caption(4).into(), |_| panic!(
         "closed worker must propagate"

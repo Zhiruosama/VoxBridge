@@ -127,21 +127,36 @@ impl CaptionReceiver {
         self.backlog.lock().unwrap().len()
     }
 
-    async fn recv(&mut self) -> Option<QueuedCaption> {
+    async fn recv(&mut self, can_start: bool, budget: Duration) -> Option<QueuedCaption> {
         loop {
-            {
+            let expiry = {
                 let mut jobs = self.backlog.lock().unwrap();
                 if let Some(oldest) = jobs.front() {
-                    // Preserve FIFO at normal latency. When behind, serve the
-                    // current turn first, leaving original transcript order intact.
-                    return if oldest.queued.elapsed() >= PRIORITIZE_AFTER {
-                        jobs.pop_back()
-                    } else {
-                        jobs.pop_front()
-                    };
+                    let deadline = oldest.queued + budget;
+                    if deadline <= Instant::now() {
+                        return jobs.pop_front();
+                    }
+                    if can_start {
+                        // Preserve FIFO at normal latency. When behind, serve the
+                        // current turn first, leaving original transcript order intact.
+                        return if oldest.queued.elapsed() >= PRIORITIZE_AFTER {
+                            jobs.pop_back()
+                        } else {
+                            jobs.pop_front()
+                        };
+                    }
+                    Some(deadline)
+                } else {
+                    None
                 }
+            };
+            // A full set of newer requests must not strand an old caption.
+            // The caller polls us again whenever a translation slot opens.
+            if let Some(deadline) = expiry {
+                tokio::time::sleep_until(deadline).await;
+            } else {
+                self.wake.recv().await?;
             }
-            self.wake.recv().await?;
         }
     }
 }
@@ -239,6 +254,7 @@ where
         if closed && pending.is_empty() {
             return Ok(());
         }
+        let can_start = pending.len() < 3;
         tokio::select! { biased;
             _ = token.cancelled() => return Ok(()),
             result = pending.next(), if !pending.is_empty() => {
@@ -252,7 +268,7 @@ where
                 // authentication errors must not tear down the ASR connection.
                 if !token.is_cancelled() { emit(sentence, text)?; }
             },
-            next = queue.recv(), if !closed && pending.len()<3 => {
+            next = queue.recv(can_start, budget), if !closed => {
                 if let Some(queued) = next {
                     let queue_ms = queued.queued.elapsed().as_millis() as u64;
                     let sentence = queued.sentence;
