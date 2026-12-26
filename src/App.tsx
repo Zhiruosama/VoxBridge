@@ -1535,7 +1535,15 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
                     </div>
                   )}
                   <div className="composer-queue">
-                    <SendQueueControls view={queueView} onAction={queueAction} />
+                    <SendQueueControls
+                      view={queueView}
+                      onAction={queueAction}
+                      recovery={{
+                        read: (id) => sendQueue.failedTranslation(id),
+                        copy: textTools.copy,
+                        speak: (id, translation) => sendQueue.speakTranslation(id, translation),
+                      }}
+                    />
                   </div>
                   <label className="sr-only" htmlFor="speech-input">
                     {t('输入要翻译或表达的内容')}

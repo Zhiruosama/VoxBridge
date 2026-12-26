@@ -4,12 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle } from 'lucide-react';
 import type { QueueAction, QueueView } from '../core/send-queue';
+import { speechTranslationTooLong } from '../core/composer';
+import FailedTranslation, { type TranslationRecovery } from './FailedTranslation';
 export default function SendQueueControls({
   view,
   onAction,
+  recovery,
 }: {
   view: QueueView;
   onAction: (action: QueueAction) => void;
+  recovery?: TranslationRecovery;
 }) {
   const [open, setOpen] = useState(false),
     [editing, setEditing] = useState(''),
@@ -132,16 +136,24 @@ export default function SendQueueControls({
                           setEditing('');
                         }}
                       >
-                        {t('保存')}
+                        {t(item.status === 'failed' ? '保存并重试' : '保存')}
                       </button>
                       <button onClick={() => setEditing('')}>{t('返回')}</button>
                     </>
                   ) : (
                     <>
-                      <p>{item.text}</p>
+                      {recovery && item.status === 'failed' ? (
+                        <FailedTranslation id={item.id} original={item.text} recovery={recovery} />
+                      ) : (
+                        <p>{item.text}</p>
+                      )}
                       {item.error && (
                         <>
-                          <p className="queue-error">{t(recoveryHint(item.error))}</p>
+                          <p className="queue-error">
+                            {item.error === speechTranslationTooLong
+                              ? t('请在主窗口的队列中复制译文，或缩短至 2000 字以内再合成。')
+                              : t(recoveryHint(item.error))}
+                          </p>
                           <details>
                             <summary>{t('错误详情')}</summary>
                             <p className="queue-error">{t(item.error)}</p>
@@ -157,7 +169,7 @@ export default function SendQueueControls({
                               setText(item.text);
                             }}
                           >
-                            {t('编辑')}
+                            {t(recovery?.read(item.id) ? '编辑原文' : '编辑')}
                           </button>
                         )}
                         {item.status === 'failed' && (
@@ -165,7 +177,7 @@ export default function SendQueueControls({
                             aria-description={t('重新请求翻译和语音服务，可能计费')}
                             onClick={() => onAction({ action: 'queueRetry', id: item.id })}
                           >
-                            {t('重试')}
+                            {t(recovery?.read(item.id) ? '重新翻译并重试' : '重试')}
                           </button>
                         )}
                       </div>

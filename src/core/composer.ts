@@ -2,6 +2,8 @@ import { plannedSpeech, type SpeechPlan, type ConversationTurn } from './speech-
 import { profileFor, translationRequestProfile, validateProfile } from './settings';
 import type { ComposerSettings, Settings, SpeechProgress } from './types';
 
+export const speechTranslationTooLong = '译文超过 2000 字，已保留译文但未输出语音，请缩短内容。';
+
 export type ComposerPhase =
   | 'idle'
   | 'detecting'
@@ -185,8 +187,7 @@ export class ComposerController {
       }
       if (operation.cancelled) return 'stopped';
       if (input.action === 'speak') {
-        if ([...content].length > 2000)
-          throw new Error('译文超过 2000 字，已保留译文但未输出语音，请缩短内容。');
+        if ([...content].length > 2000) throw new Error(speechTranslationTooLong);
         operation.stage = 'speech';
         callbacks.phase('synthesizing');
         if (operation.cancelled) return 'stopped';

@@ -2598,6 +2598,13 @@ input:not([type='range']):focus {
   font-size: 13px;
   resize: vertical;
 }
+.queue-translation label {
+  margin-top: 6px;
+  gap: 4px;
+}
+.queue-item-actions {
+  flex-wrap: wrap;
+}
 .queue-error {
   color: var(--danger);
 }

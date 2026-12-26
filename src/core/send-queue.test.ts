@@ -310,6 +310,58 @@ it('continues after playback failure and keeps failed entries available', async 
   await f.queue.cancel('one');
   await a;
 });
+it('keeps a 2001-character translation local and waits for explicit confirmation to synthesize it', async () => {
+  const f = fixture(),
+    long = 'x'.repeat(2001);
+  f.settings.targetLanguage = '英语';
+  f.deps.translate.mockResolvedValueOnce(long);
+  const done = f.enqueue('source');
+  await vi.waitFor(() => expect(f.queue.snapshot().items[0].status).toBe('failed'));
+  expect(f.queue.failedTranslation('source')).toEqual({ text: long, route: 'send' });
+  expect(JSON.stringify(f.queue.snapshot())).not.toContain(long);
+  expect(f.translation).not.toHaveBeenCalled();
+  f.queue.speakTranslation('source', long);
+  f.queue.speakTranslation('source', ' ');
+  expect(f.deps.speak).not.toHaveBeenCalled();
+  f.settings.targetLanguage = '日语';
+  const edited = 'a'.repeat(1999) + '😀';
+  f.queue.speakTranslation('source', edited);
+  f.queue.speakTranslation('source', 'duplicate');
+  await vi.waitFor(() => expect(f.order).toEqual(['source:1']));
+  expect(f.deps.translate).toHaveBeenCalledTimes(1);
+  expect(f.deps.detectLanguage).toHaveBeenCalledTimes(1);
+  expect(f.deps.speak.mock.calls[0][0].language).toBe('英语');
+  expect(f.deps.speak.mock.calls[0][1]).toBe(edited);
+  expect(f.translation).toHaveBeenCalledWith(edited, 'source');
+  f.playing.get('source:1')!.resolve();
+  await done;
+  expect(f.queue.failedTranslation('source')).toBeUndefined();
+});
+it('keeps failed preview translations on preview and drops stale translations after source edits', async () => {
+  const f = fixture();
+  f.settings.composer.route = 'preview';
+  f.settings.audio.previewDeviceId = 'headset';
+  f.deps.speak.mockRejectedValueOnce(new Error('output failed'));
+  const done = f.enqueue('source');
+  await vi.waitFor(() =>
+    expect(f.queue.failedTranslation('source')).toEqual({
+      text: 'source translated',
+      route: 'preview',
+    }),
+  );
+  f.deps.speak.mockRejectedValueOnce(new Error('output failed'));
+  f.queue.speakTranslation('source', 'edited');
+  await vi.waitFor(() => expect(f.queue.failedTranslation('source')?.text).toBe('edited'));
+  expect(f.deps.speak.mock.calls[1][3]).toBe('preview');
+  f.deps.translate.mockRejectedValueOnce(new Error('new translation failed'));
+  await f.queue.edit('source', 'new source');
+  await vi.waitFor(() => expect(f.queue.snapshot().items[0].status).toBe('failed'));
+  expect(f.queue.failedTranslation('source')).toBeUndefined();
+  f.queue.speakTranslation('source', 'stale');
+  expect(f.deps.speak).toHaveBeenCalledTimes(2);
+  await f.queue.cancel('source');
+  await done;
+});
 it('preserves manual pause during failure and retry, then resumes despite failed rows', async () => {
   const f = fixture(),
     gate = deferred();

@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { QueueView } from '../core/send-queue';
 import SendQueueControls from './SendQueueControls';
+import FailedTranslation from './FailedTranslation';
 
 function render(statuses: string[], paused = false) {
   const view: QueueView = {
@@ -18,6 +19,24 @@ function render(statuses: string[], paused = false) {
   return renderToStaticMarkup(<SendQueueControls view={view} onAction={() => {}} />);
 }
 describe('queue entry', () => {
+  it('offers a copyable overlong translation with synthesis disabled until shortened', () => {
+    const text = 'x'.repeat(2001);
+    const html = renderToStaticMarkup(
+      <FailedTranslation
+        id="failed"
+        original="original"
+        recovery={{
+          read: () => ({ text, route: 'preview' }),
+          copy: async () => {},
+          speak: () => {},
+        }}
+      />,
+    );
+    expect(html).toContain(text);
+    expect(html).toContain('复制译文');
+    expect(html).toMatch(/<button disabled="">合成并试听<\/button>/);
+    expect(html).not.toContain('合成并发送');
+  });
   it('keeps the entry label short for every phase, count and pause state', () => {
     for (const status of [
       'queued',

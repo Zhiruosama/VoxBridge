@@ -48,6 +48,8 @@ type Job = {
   input: Input;
   callbacks: QueueCallbacks;
   pending?: { key: string; ready: boolean; onCancel?: () => void };
+  failedTranslation?: string;
+  confirmedTranslation?: string;
   status: string;
   error: string;
   generation: number;
@@ -207,7 +209,7 @@ export class SendQueue {
   private async process(job: Job, generation: number) {
     const valid = () => this.jobs.includes(job) && job.generation === generation;
     const id = `${job.id}:${generation}`;
-    let translated: string | undefined;
+    let translated = job.confirmedTranslation;
     const turn = async () => {
       let wake: (() => void) | undefined;
       while (valid() && (this.paused || this.head !== job || this.playing))
@@ -256,23 +258,28 @@ export class SendQueue {
     });
     job.controller = controller;
     try {
-      const outcome = await controller.run(
-        { ...job.input, id },
-        {
-          translation: (value) => {
-            translated = value;
-          },
-          notice: job.callbacks.notice,
-          phase: (phase) => {
-            if (!valid()) return;
-            if (phase !== 'idle') {
-              job.status = phase;
-              if (this.playing === job) job.callbacks.phase(phase as ComposerPhase);
-            }
-            this.emit();
-          },
+      // A reviewed translation is ready for TTS. Keep the source for the
+      // conversation history and bind synthesis to the original target language.
+      const input: Input = { ...job.input, id };
+      if (translated !== undefined) {
+        input.text = translated;
+        input.output = 'source';
+        input.detection = { language: input.settings.targetLanguage };
+      }
+      const outcome = await controller.run(input, {
+        translation: (value) => {
+          translated = value;
         },
-      );
+        notice: job.callbacks.notice,
+        phase: (phase) => {
+          if (!valid()) return;
+          if (phase !== 'idle') {
+            job.status = phase;
+            if (this.playing === job) job.callbacks.phase(phase as ComposerPhase);
+          }
+          this.emit();
+        },
+      });
       if (valid()) {
         recordDiagnostic({
           operation: 'queue',
@@ -292,6 +299,7 @@ export class SendQueue {
           reason: errorKind(error),
         });
         job.status = 'failed';
+        if (translated !== undefined) job.failedTranslation = translated;
         job.error = Array.from(String(error).replace(/^Error: /, ''))
           .slice(0, 400)
           .join('');
@@ -358,13 +366,43 @@ export class SendQueue {
       if (head) await this.cancel(head.id);
     }
   }
+  // Keep potentially long translations in the main window, outside the overlay snapshots.
+  failedTranslation(id: string) {
+    const job = this.jobs.find((j) => j.id === id);
+    if (!job || job.status !== 'failed' || !job.failedTranslation) return;
+    return {
+      text: job.failedTranslation,
+      route: job.input.route ?? job.input.settings.composer.route,
+    };
+  }
+  speakTranslation(id: string, text: string) {
+    const job = this.jobs.find((j) => j.id === id);
+    if (
+      !job ||
+      job.status !== 'failed' ||
+      !job.failedTranslation ||
+      !text.trim() ||
+      [...text].length > 2000
+    )
+      return;
+    job.confirmedTranslation = text;
+    this.requeue(job);
+  }
   async retry(id: string, settings?: Settings) {
     const job = this.jobs.find((j) => j.id === id);
     if (!job || job.status !== 'failed') return;
+    job.confirmedTranslation = undefined;
+    if (settings) {
+      if (settings.targetLanguage !== job.input.settings.targetLanguage)
+        job.failedTranslation = undefined;
+      job.input = { ...job.input, settings: structuredClone(settings) };
+    }
+    this.requeue(job);
+  }
+  private requeue(job: Job) {
     // Retried content joins the end instead of overtaking messages already waiting.
     this.jobs = [...this.jobs.filter((j) => j !== job), job];
     job.generation++;
-    if (settings) job.input = { ...job.input, settings: structuredClone(settings) };
     job.error = '';
     job.status = 'queued';
     this.emit();
@@ -380,6 +418,8 @@ export class SendQueue {
     job.wake?.();
     // A language preflight belongs to the submitted text, never an edited draft.
     job.input = { ...job.input, text, detection: undefined };
+    job.failedTranslation = undefined;
+    job.confirmedTranslation = undefined;
     job.error = '';
     job.status = 'queued';
     job.controller = undefined;
