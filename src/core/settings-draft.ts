@@ -1,5 +1,22 @@
 import type { Settings } from './types';
 
+// Other windows can toggle these preferences while the settings panel is
+// awaiting a key write. Queue only the changed fields, never the old profile.
+export type PendingPreferences = {
+  content?: Settings['subtitle']['content'];
+  automaticUpdates?: boolean;
+};
+
+export function applyPreferences(settings: Settings, changes: PendingPreferences): Settings {
+  return {
+    ...settings,
+    automaticUpdates: changes.automaticUpdates ?? settings.automaticUpdates,
+    subtitle: changes.content
+      ? { ...settings.subtitle, content: changes.content }
+      : settings.subtitle,
+  };
+}
+
 /** Only appearance is previewed. Clipboard, selection and manual requests use committed profiles. */
 export function textToolSettings(saved: Settings, draft: Settings): Settings {
   return {

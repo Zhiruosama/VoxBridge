@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { defaults, profileFor, translationRequestProfile } from './settings';
-import { mergeQuickChanges, textToolSettings } from './settings-draft';
+import { applyPreferences, mergeQuickChanges, textToolSettings } from './settings-draft';
 import { updateSpeechProfile } from './speech-presets';
 
 it('previews appearance without routing automatic or selection requests through the draft', () => {
@@ -17,6 +17,21 @@ it('previews appearance without routing automatic or selection requests through 
   expect(translationRequestProfile(textToolSettings(draft, draft)).baseUrl).toBe(
     'https://draft.example/v1',
   );
+});
+
+it('rebases queued overlay and update switches on the committed or rolled-back settings', () => {
+  const before = structuredClone(defaults);
+  const after = structuredClone(before);
+  profileFor(after, 'translation').baseUrl = 'https://new.example/v1';
+  after.subtitle.fontSize++;
+  const pending = { content: 'bilingual', automaticUpdates: false } as const;
+  for (const current of [after, before]) {
+    const merged = applyPreferences(current, pending);
+    expect(merged.profiles).toBe(current.profiles);
+    expect(merged.subtitle).toEqual({ ...current.subtitle, content: 'bilingual' });
+    expect(merged.automaticUpdates).toBe(false);
+    expect(applyPreferences(current, { automaticUpdates: true }).subtitle).toBe(current.subtitle);
+  }
 });
 
 it('keeps unrelated drafts when quick changes are persisted', () => {

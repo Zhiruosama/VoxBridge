@@ -76,7 +76,8 @@ export default function SettingsPanel({
   refreshingApplications,
   captureSupported,
   section,
-  onBusyChange,
+  busy,
+  onBusyChange: setBusy,
   onUnsavedKeyChange,
   focusSection,
   platform,
@@ -93,6 +94,7 @@ export default function SettingsPanel({
   refreshingApplications: boolean;
   captureSupported: boolean;
   section: SettingsSection;
+  busy: boolean;
   onBusyChange: (busy: boolean) => void;
   onUnsavedKeyChange: (dirty: boolean) => void;
   focusSection?: { id: string; version: number } | null;
@@ -107,7 +109,6 @@ export default function SettingsPanel({
   const setSecret = (value: string) => setEntry({ id: profile.id, value });
   const review = useOriginReview('save');
   const [hasKey, setHasKey] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
   const [keyError, setKeyError] = useState('');
   useEffect(() => {
     onUnsavedKeyChange(Boolean(secret.trim()));
@@ -197,10 +198,6 @@ export default function SettingsPanel({
       active = false;
     };
   }, [profile.id, section]);
-  useEffect(() => {
-    onBusyChange(busy);
-    return () => onBusyChange(false);
-  }, [busy, onBusyChange]);
 
   function update(change: Partial<ProviderProfile>) {
     setDraft((current) => ({

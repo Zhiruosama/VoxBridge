@@ -129,7 +129,12 @@ import {
 } from './bridge';
 
 import { commitSettings } from './core/settings-commit';
-import { mergeQuickChanges, textToolSettings } from './core/settings-draft';
+import {
+  applyPreferences,
+  type PendingPreferences,
+  mergeQuickChanges,
+  textToolSettings,
+} from './core/settings-draft';
 import { captureSourceKey, captureSourceLabel } from './core/capture-sources';
 import {
   defaultSendVolume,
@@ -214,6 +219,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
   const [settingsFocus, setSettingsFocus] = useState<{ id: string; version: number } | null>(null);
   const [settingsBusy, setSettingsBusy] = useState(false);
+  const [pendingPreferences, setPendingPreferences] = useState<PendingPreferences | null>(null);
   const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
   const [notice, setNotice] = useState<{
     message: string;
@@ -549,18 +555,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     }
     if (request.action === 'subtitleContent') {
       const content = request.bilingual ? 'bilingual' : 'translation';
-      try {
-        // Persist only this preference; unrelated settings drafts remain unsaved.
-        const saved: Settings = {
-          ...settings,
-          subtitle: { ...settings.subtitle, content },
-        };
-        saveSettings(saved);
-        setSavedSettings(saved);
-        setDraftSettings((current) => ({ ...current, subtitle: { ...current.subtitle, content } }));
-      } catch (error) {
-        notify(t('保存失败：{0}', String(error)));
-      }
+      setPendingPreferences((current) => ({ ...current, content }));
       return;
     }
     if (request.action.startsWith('queue')) {
@@ -865,16 +860,19 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     setSavedSettings(saved);
     recordDiagnostic({ operation: 'frontend', kind: 'state', phase: 'settings_saved' });
   }
-  function persistAutomaticUpdates(enabled: boolean) {
+  useEffect(() => {
+    if (settingsBusy || !pendingPreferences) return;
     try {
-      const next = { ...settings, automaticUpdates: enabled };
+      const next = applyPreferences(settings, pendingPreferences);
       saveSettings(next);
       setSavedSettings(next);
-      setDraftSettings((current) => ({ ...current, automaticUpdates: enabled }));
+      setDraftSettings((current) => applyPreferences(current, pendingPreferences));
     } catch (error) {
       notify(t('保存失败：{0}', String(error)));
+    } finally {
+      setPendingPreferences(null);
     }
-  }
+  }, [settingsBusy, settings, pendingPreferences, notify]);
   async function runComposer(
     action: 'speak' | 'translate',
     route = settings.composer.route,
@@ -1401,12 +1399,15 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
                 platform={runtime?.platform}
                 section={settingsSection}
                 focusSection={settingsFocus}
+                busy={settingsBusy}
                 onBusyChange={setSettingsBusy}
                 onUnsavedKeyChange={setUnsavedKey}
                 settings={draft}
                 savedSettings={settings}
                 onDraftChange={setDraftSettings}
-                onAutomaticUpdatesChange={persistAutomaticUpdates}
+                onAutomaticUpdatesChange={(automaticUpdates) =>
+                  setPendingPreferences((current) => ({ ...current, automaticUpdates }))
+                }
                 onSave={savePanelSettings}
                 notify={notify}
                 onDiagnostics={() => setPage('diagnostics')}
