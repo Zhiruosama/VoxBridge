@@ -1438,6 +1438,7 @@ nav button[aria-current='page'] {
   justify-content: flex-end;
   min-width: 0;
 }
+.recording-review,
 .nickname-dialog {
   box-sizing: border-box;
   inset: 0;
@@ -1453,8 +1454,32 @@ nav button[aria-current='page'] {
   color: var(--text);
   box-shadow: 0 18px 52px #0006;
 }
+.recording-review::backdrop,
 .nickname-dialog::backdrop {
   background: #0008;
+}
+.recording-review[open] {
+  display: grid;
+  padding: 20px;
+  gap: 14px;
+}
+.recording-review h2 {
+  font-size: 17px;
+}
+.recording-review label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.recording-review footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.recording-review [role='alert'] {
+  color: var(--danger);
 }
 .nickname-dialog-inner,
 .nickname-form,

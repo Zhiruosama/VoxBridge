@@ -32,6 +32,8 @@ import CaptionFeed from './components/CaptionFeed';
 import { workspaceCaptions } from './core/caption-layout';
 import { useReadingFollow } from './hooks/useReadingFollow';
 import VoiceActivity from './components/VoiceActivity';
+import RecordingReview from './components/RecordingReview';
+import { recordingPlan, recordingText } from './core/voice-input';
 import SpeechPicker from './components/SpeechPicker';
 import {
   Search,
@@ -257,6 +259,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
   const listening = listenPhase !== 'idle';
   const [text, setText] = useState(updateDrafts?.main ?? '');
   const draftRevisionRef = useRef(0);
+  const [recordingReview, setRecordingReview] = useState<string | null>(null);
   const voiceRef = useRef<{
     id: string;
     cancelled: boolean;
@@ -373,7 +376,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     ? '设置正在保存，请完成后再更新。'
     : listenPhase !== 'idle'
       ? '请先停止字幕监听，停止完成后再更新。'
-      : voice
+      : voice || recordingReview !== null
         ? '请先结束或取消语音输入，再更新。'
         : composer.busy || busy || queueView.items.length > 0
           ? '请先完成或取消发送队列中的任务，再更新。'
@@ -483,7 +486,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
       phase: voice?.phase ?? composerPhase,
       level: voice?.level ?? 0,
       mode: settings.composer.voiceInputMode || 'dictate',
-      enabled: page === 'workspace' && overlayVoiceReady,
+      enabled: page === 'workspace' && overlayVoiceReady && recordingReview === null,
       targetLanguage: settings.targetLanguage,
       speed: speechSpeed,
       sendVolume,
@@ -503,6 +506,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     page,
     overlayReady,
     overlayVoiceReady,
+    recordingReview,
     overlayVoiceError,
     overlayDraft,
     overlaySubmission,
@@ -865,7 +869,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     route = settings.composer.route,
     sourceOverride?: string,
     options?: {
-      preserveDraft: boolean;
+      origin: 'overlay' | 'recording' | 'combined';
       onError: (message: string) => void;
       onAccepted?: () => void;
     },
@@ -921,9 +925,9 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
           notice: notify,
           accepted: () => {
             options?.onAccepted?.();
-            if (options?.preserveDraft) setOverlayDraft('');
+            if (options?.origin === 'overlay') setOverlayDraft('');
             if (
-              !options?.preserveDraft &&
+              (!options || options.origin === 'combined') &&
               action === 'speak' &&
               route === 'send' &&
               draftRevisionRef.current === sourceRevision
@@ -974,7 +978,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
   async function sendOverlaySource(source: string, requestId?: string) {
     let accepted = false;
     await runComposer('speak', settings.composer.route, source, {
-      preserveDraft: true,
+      origin: 'overlay',
       onAccepted: () => {
         accepted = true;
         if (requestId) setOverlaySubmission({ id: requestId, accepted: true, error: '' });
@@ -992,7 +996,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
   }
 
   async function beginVoice(origin: 'main' | 'overlay' = 'main') {
-    if (voiceRef.current || composer.busy || !desktop) return;
+    if (voiceRef.current || composer.busy || recordingReview !== null || !desktop) return;
     const profile = recognitionRequestProfile(settings);
     const invalid = validateProfile(profile);
     if (invalid) {
@@ -1023,7 +1027,16 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
         },
         settings.composer.asrLanguage,
       );
-      if (!mountedRef.current || voiceRef.current !== operation || operation.cancelled) return;
+      if (!mountedRef.current || voiceRef.current !== operation) return;
+      const edited = draftRevisionRef.current !== revision;
+      const plan = recordingPlan(
+        previous,
+        result.text,
+        mode === 'send',
+        edited,
+        operation.cancelled,
+      );
+      if (plan === 'discard') return;
       if (origin === 'overlay') {
         if (Array.from(result.text).length > 6000)
           throw new Error('识别内容过长，请缩短录音后重试。');
@@ -1033,24 +1046,19 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
         if (mode === 'send') await sendOverlaySource(result.text);
         return;
       }
-      if (draftRevisionRef.current !== revision) {
-        notify('录音期间输入内容有修改，识别结果已追加，请确认后发送。');
-        draftRevisionRef.current++;
-        setText((current) => [current, result.text].filter(Boolean).join('\n'));
+      if (plan === 'confirm') {
+        setRecordingReview(result.text);
         return;
       }
-      const combined = [previous, result.text].filter(Boolean).join('\n');
+      if (edited) notify('录音期间输入内容有修改，识别结果已追加，请确认后发送。');
+      if (plan === 'shorten') notify('识别内容超过 2000 字，请编辑后发送。');
       draftRevisionRef.current++;
-      setText(combined);
+      setText((current) =>
+        recordingText(current, result.text, plan === 'append' ? 'combined' : 'recording'),
+      );
       voiceRef.current = null;
       setVoice(null);
-      if (mode === 'send') {
-        if ([...combined].length > 2000) {
-          notify('识别内容超过 2000 字，请编辑后发送。');
-          return;
-        }
-        await runComposer('speak', settings.composer.route, combined);
-      }
+      if (plan === 'send') await runComposer('speak', settings.composer.route, result.text);
     } catch (error) {
       if (mountedRef.current && !operation.cancelled) {
         notify(String(error));
@@ -1794,6 +1802,21 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
           )}
         </main>
       </div>
+      {recordingReview !== null && (
+        <RecordingReview
+          draft={text}
+          transcript={recordingReview}
+          onCancel={() => setRecordingReview(null)}
+          onSend={(choice, failed) => {
+            const source = recordingText(text, recordingReview, choice);
+            void runComposer('speak', settings.composer.route, source, {
+              origin: choice,
+              onAccepted: () => setRecordingReview(null),
+              onError: failed,
+            });
+          }}
+        />
+      )}
       <AppNotices
         noticeId={notice.id}
         message={notice.message}
