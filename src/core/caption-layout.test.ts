@@ -38,6 +38,65 @@ function three() {
 const lines = (state: Session) => workspaceCaptions(state.segments, defaults.captionColors);
 
 describe('caption display projection', () => {
+  it.each([
+    { edit: 'withdrawal across a gap', step: 3000, text: '', groups: [['a'], ['c'], ['d']] },
+    {
+      edit: 'same-speaker question',
+      step: 300,
+      text: 'Tonight?',
+      groups: [['a'], ['b'], ['c'], ['d']],
+    },
+  ])(
+    'rechecks both feeds after a $edit without moving sentence anchors',
+    ({ step, text, groups }) => {
+      let state: Session = { id: 'chat', segments: [] };
+      const put = (segmentId: string, startMs: number, value: string, correction = false) => {
+        state = applyTranscript(
+          state,
+          {
+            sessionId: 'chat',
+            segmentId,
+            startMs,
+            text: value,
+            final: true,
+            revision: correction ? 2 : 1,
+            correction,
+          },
+          1,
+          true,
+        );
+      };
+      put('a', 0, 'Yeah.');
+      put('b', step, 'Yeah.');
+      put('c', step * 2, 'Yeah.');
+      put('d', 15000, 'Later.');
+      state = applyTranslation(state, 'chat', 'c', 1, '嗯。');
+      const before = state.segments;
+      expect(captionGroups(lines(state), 'paragraph').map((g) => g.members.length)).toEqual([3, 1]);
+      put('b', step, text, true);
+      expect(state.segments[0]).toBe(before[0]);
+      expect(state.segments.at(-1)).toBe(before.at(-1));
+      expect(state.segments.at(-2)?.translation).toBe('嗯。');
+      for (const [scope, members] of [
+        ['workspace', lines(state)],
+        ['overlay', overlaySnapshot(state, 'running', defaults.subtitle, 1).lines],
+      ] as const) {
+        for (const layout of ['paragraph', 'sentence'] as const) {
+          expect(
+            captionGroups(members, layout).map((g) => g.members.map((m) => m.segmentId)),
+          ).toEqual(groups);
+          const html = renderToStaticMarkup(
+            createElement(CaptionFeed, { lines: members, scope, layout }),
+          );
+          expect(html).not.toContain('caption-backchannel');
+          expect(
+            Array.from(html.matchAll(/data-caption-id="([^"]+)"/g), (match) => match[1]),
+          ).toEqual(groups.flat());
+        }
+      }
+    },
+  );
+
   it('isolates missing labels, changed speakers and long breaks in both feeds', () => {
     let state: Session = { id: 'chat', segments: [] };
     const put = (id: string, startMs: number, speaker?: number, correction = false) => {

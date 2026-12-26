@@ -1,6 +1,26 @@
 import { assignParagraph } from './caption-layout';
 import type { Session, TranscriptEvent } from './types';
 
+// A correction can invalidate either neighboring boundary. Split only the edited
+// paragraph in the new array, keeping unaffected captions and their anchors intact.
+function recheckParagraph(segments: Session['segments'], index: number, paragraphId?: string) {
+  if (!paragraphId) return;
+  if (segments[index - 1]?.paragraphId !== paragraphId) index++;
+  for (; index < segments.length; index++) {
+    const current = segments[index];
+    if (current.paragraphId !== paragraphId || !current.recognitionGroup) break;
+    const paragraph = assignParagraph(
+      segments[index - 1],
+      current.id,
+      current.source,
+      current.recognitionGroup,
+      current.speaker,
+      current.startMs,
+    );
+    if (paragraph.paragraphId !== paragraphId) segments[index] = { ...current, ...paragraph };
+  }
+}
+
 /** Only explicit provider-final corrections can revise a published caption. */
 export function applyTranscript(
   state: Session,
@@ -13,12 +33,13 @@ export function applyTranscript(
   const correction = !!existing?.final && event.correction === true && event.final;
   if (existing && ((!correction && existing.final) || event.revision <= existing.revision))
     return state;
-  if (!event.text.trim()) {
-    return existing && event.final
-      ? { ...state, segments: state.segments.filter((segment) => segment.id !== event.segmentId) }
-      : state;
-  }
   const index = existing ? state.segments.indexOf(existing) : state.segments.length;
+  if (!event.text.trim()) {
+    if (!existing || !event.final) return state;
+    const segments = state.segments.filter((segment) => segment.id !== event.segmentId);
+    recheckParagraph(segments, index, existing.paragraphId);
+    return { ...state, segments };
+  }
   const paragraph = event.final
     ? assignParagraph(
         // Missing labels on a diarized stream do not identify a common speaker.
@@ -63,6 +84,7 @@ export function applyTranscript(
   const segments = existing
     ? state.segments.map((item) => (item.id === segment.id ? segment : item))
     : [...state.segments, segment];
+  if (correction) recheckParagraph(segments, index, existing.paragraphId);
   return { ...state, segments: segments.slice(-500) };
 }
 
