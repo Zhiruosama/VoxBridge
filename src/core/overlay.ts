@@ -107,3 +107,58 @@ export function overlaySnapshot(
 export function newerOverlay(current: OverlaySnapshot, next: OverlaySnapshot): OverlaySnapshot {
   return next.version > current.version ? next : current;
 }
+
+/** While native IPC is busy only the newest complete snapshot needs to be queued.
+ * Phase changes and reopening bypass the queue. Native version checks reject late arrivals. */
+export class OverlayPublisher {
+  private latestVersion?: number;
+  private active?: OverlaySnapshot;
+  private pending?: OverlaySnapshot;
+  private sending = Promise.resolve();
+
+  constructor(
+    private readonly publish: (snapshot: OverlaySnapshot) => Promise<void>,
+    private readonly onFailure: () => void,
+  ) {}
+
+  submit(snapshot: OverlaySnapshot) {
+    this.latestVersion = snapshot.version;
+    this.pending = snapshot;
+    if (
+      !this.active ||
+      this.active.sessionId !== snapshot.sessionId ||
+      this.active.phase !== snapshot.phase
+    ) {
+      void this.flush();
+    }
+  }
+
+  flush() {
+    const snapshot = this.pending;
+    if (!snapshot) return this.sending;
+    this.pending = undefined;
+    this.active = snapshot;
+    // A missing native acknowledgement must not freeze later captions or opening the window.
+    let timeout: ReturnType<typeof setTimeout>;
+    const release = new Promise<void>((resolve) => {
+      timeout = setTimeout(resolve, 150);
+    });
+    const delivery = this.publish(snapshot).catch(() => {
+      if (this.latestVersion === snapshot.version) this.onFailure();
+    });
+    this.sending = Promise.race([delivery, release]).finally(() => {
+      clearTimeout(timeout);
+      if (this.active !== snapshot) return;
+      this.active = undefined;
+      if (this.pending) void this.flush();
+    });
+    return this.sending;
+  }
+
+  clear() {
+    this.latestVersion = undefined;
+    this.pending = undefined;
+    this.active = undefined;
+    this.sending = Promise.resolve();
+  }
+}

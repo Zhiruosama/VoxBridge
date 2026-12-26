@@ -1,11 +1,96 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   newerOverlay,
+  OverlayPublisher,
   overlaySnapshot,
   parseSubtitleAppearance,
   subtitleDefaults,
 } from './overlay';
-import type { Session } from './types';
+import type { OverlaySnapshot, Session } from './types';
+
+describe('publishing snapshots under IPC load', () => {
+  const snapshot = (version: number, phase: OverlaySnapshot['phase'] = 'running', id = 'session') =>
+    overlaySnapshot(
+      {
+        id,
+        segments: [
+          {
+            id: 'tail',
+            revision: version,
+            source: `text ${version}`,
+            time: '00:00:00',
+            final: false,
+          },
+        ],
+      },
+      phase,
+      subtitleDefaults,
+      version,
+    );
+
+  it('sends the first and newest complete snapshots while earlier delivery is busy', async () => {
+    const publish = vi.fn(async (_value: OverlaySnapshot) => {});
+    const publisher = new OverlayPublisher(publish, vi.fn());
+    for (let version = 1; version <= 50; version++) publisher.submit(snapshot(version));
+    expect(publish).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(publish).toHaveBeenCalledTimes(2));
+    expect(publish.mock.calls[1][0]).toEqual(snapshot(50));
+  });
+
+  it('flushes before reopening and immediately replaces work on phase or session changes', async () => {
+    let reject!: () => void;
+    const publish = vi
+      .fn(async (_value: OverlaySnapshot) => {})
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_, fail) => {
+            reject = fail;
+          }),
+      );
+    const error = vi.fn();
+    const publisher = new OverlayPublisher(publish, error);
+    publisher.submit(snapshot(1));
+    publisher.submit(snapshot(2));
+    await publisher.flush();
+    publisher.submit(snapshot(3));
+    publisher.submit(snapshot(4));
+    publisher.submit(snapshot(5, 'stopping'));
+    publisher.submit(snapshot(6, 'stopping', 'next'));
+    reject();
+    await publisher.flush();
+    expect(publish.mock.calls.map(([value]) => value.version)).toEqual([1, 2, 3, 5, 6]);
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('recovers from a stalled acknowledgement and reports only the current failure', async () => {
+    vi.useFakeTimers();
+    try {
+      const publish = vi
+        .fn(async (_value: OverlaySnapshot) => {})
+        .mockImplementationOnce(() => new Promise<void>(() => {}))
+        .mockImplementationOnce(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          throw new Error('late failure');
+        });
+      const error = vi.fn();
+      const publisher = new OverlayPublisher(publish, error);
+      publisher.submit(snapshot(1));
+      publisher.submit(snapshot(2));
+      await vi.advanceTimersByTimeAsync(150);
+      expect(publish).toHaveBeenLastCalledWith(snapshot(2));
+      expect(error).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(error).toHaveBeenCalledOnce();
+      publisher.submit(snapshot(3));
+      publisher.submit(snapshot(4));
+      publisher.clear();
+      await vi.runAllTimersAsync();
+      expect(publish).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe('subtitle overlay', () => {
   it('migrates missing preferences, clamps values and strips extra fields', () => {

@@ -91,7 +91,7 @@ import {
   discardUnfinished,
   endSession,
 } from './core/session';
-import { overlaySnapshot } from './core/overlay';
+import { OverlayPublisher, overlaySnapshot } from './core/overlay';
 import { ListeningEpoch, acceptDuringDrain } from './core/listening';
 import { CaptureSignalMonitor, type CaptureHealth } from './core/capture-health';
 import {
@@ -437,6 +437,13 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
   const overlayVersionRef = useRef(0);
   const [overlayReady, setOverlayReady] = useState(!desktop);
   const [overlayError, setOverlayError] = useState('');
+  const [overlayPublisher] = useState(
+    () =>
+      new OverlayPublisher(publishOverlay, () =>
+        setOverlayError('悬浮字幕同步失败，请返回主窗口测试。'),
+      ),
+  );
+  useEffect(() => () => overlayPublisher.clear(), [overlayPublisher]);
   const captureSignalRef = useRef(new CaptureSignalMonitor());
 
   useEffect(() => {
@@ -462,9 +469,8 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
   }, []);
   useEffect(() => {
     if (!desktop || !overlayReady) return;
-    let disposed = false;
     const version = ++overlayVersionRef.current;
-    void publishOverlay(
+    overlayPublisher.submit(
       overlaySnapshot(
         session,
         listenPhase,
@@ -474,13 +480,9 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
         draft.uiLanguage,
         draft.captionLayout,
       ),
-    ).catch(() => {
-      if (!disposed) setOverlayError('悬浮字幕同步失败，请返回主窗口测试。');
-    });
-    return () => {
-      disposed = true;
-    };
+    );
   }, [
+    overlayPublisher,
     session,
     listenPhase,
     draft.subtitle,
@@ -1352,7 +1354,12 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
               </button>
               <button
                 disabled={!desktop || !overlayReady}
-                onClick={() => void showOverlay().catch(() => notify('无法打开悬浮字幕窗。'))}
+                onClick={() =>
+                  void overlayPublisher
+                    .flush()
+                    .then(showOverlay)
+                    .catch(() => notify('无法打开悬浮字幕窗。'))
+                }
                 aria-description={t('隐藏字幕窗不会停止监听；可在悬浮窗返回主窗口或停止')}
               >
                 {t('悬浮字幕')}
