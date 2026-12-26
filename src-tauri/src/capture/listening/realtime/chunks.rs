@@ -250,12 +250,11 @@ fn cut_at(text: &str, stable: usize, elapsed: u64, final_text: bool) -> Option<u
         }
         // Publish a stable clause while the speaker is still talking. Require
         // an observed continuation, not just a trailing provisional comma.
-        let numeric_separator = matches!(c, ',' | ':')
-            && n > 0
-            && chars[n - 1].1.is_ascii_digit()
-            && chars
-                .get(n + 1)
-                .is_some_and(|(_, next)| next.is_ascii_digit());
+        // Streaming recognition may insert spaces around grouping marks or
+        // use full-width punctuation. Avoid cutting at either side of a mark.
+        let numeric_separator = matches!(c, ',' | '，' | ':' | '：' | '、')
+            && text[..i].trim_end().ends_with(char::is_numeric)
+            && text[end..].trim_start().starts_with(char::is_numeric);
         if !final_text
             && n >= early
             && elapsed >= 1800

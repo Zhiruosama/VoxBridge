@@ -11,6 +11,37 @@ fn input(revision: u32, text: &str, final_text: bool) -> Sentence {
 }
 
 #[test]
+fn regression_preserves_grouped_amounts_across_stable_boundary_updates() {
+    for (prefix, rest) in [
+        ("我们这次团建租用教室的报价一共是人民币1，", "250元含税"),
+        (
+            "我们这次团建租用教室的报价一共是人民币１ ，",
+            " ２５０元含税",
+        ),
+        (
+            "If you sell the old monitor and the graphics card for $1,",
+            " 250 at 10:30",
+        ),
+        (
+            "If you sell the old monitor and the graphics card for $1,",
+            "250 at 10:30",
+        ),
+    ] {
+        let mut chunks = Chunks::default();
+        chunks.push(input(1, prefix, false), 0);
+        let amount = format!("{prefix}{rest}");
+        let update = chunks.push(input(2, &amount, false), 2800);
+        assert!(update.iter().all(|s| !s.final_text), "{amount}");
+        let end = format!("{amount}.");
+        let mut output = chunks.push(input(3, &end, true), 3100);
+        output.extend(chunks.finish());
+        let complete: Vec<_> = output.iter().filter(|s| s.final_text).collect();
+        assert_eq!(complete.len(), 1);
+        assert_eq!(complete[0].text, end);
+    }
+}
+
+#[test]
 fn stable_mid_sentence_clause_arrives_before_the_rest_and_can_be_corrected() {
     let mut chunks = Chunks::default();
     let lead = "If you guys are still playing when I get home around nine thirty,";
