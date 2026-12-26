@@ -50,6 +50,47 @@ async fn local_replies_bypass_stalls_and_duplicate_waiters_do_not_fill_slots() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn repeated_phrase_is_delivered_even_if_newer_requests_occupy_all_slots() {
+    let (tx, rx) = channel(8);
+    for id in 1..=5 {
+        let mut job = QueuedCaption::from(caption(id));
+        if id <= 2 {
+            job.sentence.text = "Thanks.".into();
+            job.shareable = true;
+        }
+        insert(&tx, job);
+    }
+    drop(tx);
+    let start = Instant::now();
+    let mut delivered = Vec::new();
+    translate_chunks(
+        &CancellationToken::new(),
+        rx,
+        CHAT_BUDGET,
+        |s, _| async move {
+            assert_ne!(s.id, 2, "duplicate HTTP request");
+            if s.id != 1 {
+                std::future::pending::<()>().await;
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            Ok("谢谢。".into())
+        },
+        |s, result| {
+            if s.id <= 2 {
+                assert_eq!(result.unwrap(), "谢谢。");
+                assert_eq!(start.elapsed(), Duration::from_secs(2));
+                delivered.push(s.id);
+            }
+            Ok(())
+        },
+        |_| Ok(()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(delivered, [1, 2]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn regression_expires_old_jobs_while_all_slots_are_busy_with_newer_turns() {
     let token = CancellationToken::new();
     let (tx, rx) = channel(8);

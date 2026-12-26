@@ -150,6 +150,21 @@ impl CaptionReceiver {
         self.backlog.lock().unwrap().len()
     }
 
+    fn finish_phrase(&mut self, phrase: &str, result: &Result<String, String>) {
+        if !self.fetching.remove(phrase) {
+            return;
+        }
+        // A newer turn may take the free HTTP slot immediately. Deliver existing
+        // waiters through the ready path, keeping their own revision and deadline.
+        if let Ok(reply) = result {
+            for job in self.backlog.lock().unwrap().iter_mut() {
+                if job.shareable && job.sentence.text == phrase {
+                    job.ready = Some(reply.clone());
+                }
+            }
+        }
+    }
+
     async fn recv(&mut self, can_start: bool, budget: Duration) -> Option<QueuedCaption> {
         loop {
             let expiry = {
@@ -165,7 +180,7 @@ impl CaptionReceiver {
                     }
                     if can_start {
                         // Keep duplicate waiters out of the three network slots.
-                        // They will recheck the cache after the first request ends.
+                        // A failure releases them to retry independently.
                         let eligible = |job: &QueuedCaption| {
                             !job.shareable || !self.fetching.contains(&job.sentence.text)
                         };
@@ -295,7 +310,7 @@ where
             _ = token.cancelled() => return Ok(()),
             result = pending.next(), if !pending.is_empty() => {
                 let (sentence, text, queue_ms, request_ms, version): (Sentence, Result<String, String>, u64, u64, Option<Arc<std::sync::atomic::AtomicU32>>) = result.unwrap();
-                queue.fetching.remove(&sentence.text);
+                queue.finish_phrase(&sentence.text, &text);
                 measurements.record(queue_ms, request_ms, text.is_ok());
                 if !token.is_cancelled() { metrics(measurements.report(queue.len(), pending.len()))?; }
                 // A provider final can supersede a request already in flight. Even a stale
