@@ -15,7 +15,7 @@ import { useSidebarLayout } from './hooks/useSidebarLayout';
 import { workspaceMinimum } from './core/sidebar-layout';
 import { t, setUiLanguage, useUiLanguage } from './i18n';
 import SendQueueControls from './components/SendQueueControls';
-import type { QueueAction } from './core/send-queue';
+import type { QueueAction, QueueCallbacks } from './core/send-queue';
 import { SendQueue, type QueueView } from './core/send-queue';
 import {
   prepareSpeech,
@@ -871,6 +871,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     sourceOverride?: string,
     options?: {
       origin: 'overlay' | 'recording' | 'combined';
+      requestId?: string;
       onError: (message: string) => void;
       onAccepted?: () => void;
     },
@@ -905,62 +906,76 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     };
     const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
     try {
-      const detection = await preflightComposer(submittedSettings, source, action, route, {
-        detect: detectTextLanguage,
-        output: inspectSpeechOutput,
-      });
-      if (!mountedRef.current) return;
-      const outcome = await (action === 'speak' ? sendQueue : composer).run(
-        {
-          id,
-          text: source,
-          settings: submittedSettings,
-          conversation: contextSnapshot,
-          translationContext,
-          detection,
-          action,
-          route,
-          listening: Boolean(listeningRef.current),
+      const check = () =>
+        preflightComposer(submittedSettings, source, action, route, {
+          detect: detectTextLanguage,
+          output: inspectSpeechOutput,
+        });
+      const input = {
+        id,
+        text: source,
+        settings: submittedSettings,
+        conversation: contextSnapshot,
+        translationContext,
+        action,
+        route,
+        listening: Boolean(listeningRef.current),
+      };
+      const callbacks: QueueCallbacks = {
+        notice: notify,
+        accepted: () => {
+          options?.onAccepted?.();
+          if (options?.origin === 'overlay') setOverlayDraft('');
+          if (
+            (!options || options.origin === 'combined') &&
+            action === 'speak' &&
+            route === 'send' &&
+            draftRevisionRef.current === sourceRevision
+          ) {
+            clearedRevision = ++draftRevisionRef.current;
+            setText('');
+          }
         },
-        {
-          notice: notify,
-          accepted: () => {
-            options?.onAccepted?.();
-            if (options?.origin === 'overlay') setOverlayDraft('');
-            if (
-              (!options || options.origin === 'combined') &&
-              action === 'speak' &&
-              route === 'send' &&
-              draftRevisionRef.current === sourceRevision
-            ) {
-              clearedRevision = ++draftRevisionRef.current;
-              setText('');
-            }
-          },
-          phase: (phase) => {
-            if (!speechStarted && phase === 'playing' && action === 'speak' && route === 'send') {
-              speechStarted = true;
-              const spokenSource =
-                sendQueue.snapshot().items.find((item) => item.id === id)?.text ?? source;
-              conversation.current.remember(id, 'self', spokenSource);
-            }
-            if (mountedRef.current) setComposerPhase(phase);
-          },
-          translation: (translated: string, queuedSource?: string) => {
-            if (mountedRef.current)
-              setSession((state) =>
-                appendExpression(state, {
-                  id,
-                  source: queuedSource ?? source,
-                  translation: translated,
-                  time,
-                }),
-              );
-          },
+        phase: (phase) => {
+          if (!speechStarted && phase === 'playing' && action === 'speak' && route === 'send') {
+            speechStarted = true;
+            const spokenSource =
+              sendQueue.snapshot().items.find((item) => item.id === id)?.text ?? source;
+            conversation.current.remember(id, 'self', spokenSource);
+          }
+          if (mountedRef.current) setComposerPhase(phase);
         },
-      );
+        translation: (translated: string, queuedSource?: string) => {
+          if (mountedRef.current)
+            setSession((state) =>
+              appendExpression(state, {
+                id,
+                source: queuedSource ?? source,
+                translation: translated,
+                time,
+              }),
+            );
+        },
+      };
+      if (action === 'speak') {
+        const key =
+          options?.origin === 'overlay'
+            ? `overlay:${options.requestId ?? id}`
+            : `${options ? 'recording' : 'main'}:${sourceRevision}`;
+        await sendQueue.run(input, callbacks, {
+          key,
+          check,
+          onCancel: () => {
+            if (mountedRef.current) options?.onError('操作已取消。');
+          },
+        });
+        return;
+      }
+      const detection = await check();
+      if (!mountedRef.current || voiceRef.current || sendQueue.busy) return;
+      const outcome = await composer.run({ ...input, detection }, callbacks);
       if (outcome === 'busy') options?.onError('当前操作尚未结束，请稍后重试发送。');
-      if (outcome === 'stopped' && action !== 'speak') restoreSubmittedDraft();
+      if (outcome === 'stopped') restoreSubmittedDraft();
     } catch (error) {
       restoreSubmittedDraft();
       if (mountedRef.current) {
@@ -980,6 +995,7 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
     let accepted = false;
     await runComposer('speak', settings.composer.route, source, {
       origin: 'overlay',
+      requestId,
       onAccepted: () => {
         accepted = true;
         if (requestId) setOverlaySubmission({ id: requestId, accepted: true, error: '' });
@@ -1807,7 +1823,10 @@ export default function App({ bootstrapError = '' }: { bootstrapError?: string }
         <RecordingReview
           draft={text}
           transcript={recordingReview}
-          onCancel={() => setRecordingReview(null)}
+          onCancel={() => {
+            sendQueue.cancelCheck(`recording:${draftRevisionRef.current}`);
+            setRecordingReview(null);
+          }}
           onSend={(choice, failed) => {
             const source = recordingText(text, recordingReview, choice);
             void runComposer('speak', settings.composer.route, source, {

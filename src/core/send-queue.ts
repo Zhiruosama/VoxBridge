@@ -35,13 +35,19 @@ export type QueueView = {
   }[];
 };
 type Input = Parameters<ComposerController['run']>[0];
-type Callbacks = Omit<Parameters<ComposerController['run']>[1], 'translation'> & {
+export type QueueCallbacks = Omit<Parameters<ComposerController['run']>[1], 'translation'> & {
   translation: (text: string, source?: string) => void;
+};
+type Preflight = {
+  key: string;
+  check: () => Promise<Input['detection']>;
+  onCancel?: () => void;
 };
 type Job = {
   id: string;
   input: Input;
-  callbacks: Callbacks;
+  callbacks: QueueCallbacks;
+  pending?: { key: string; ready: boolean; onCancel?: () => void };
   status: string;
   error: string;
   generation: number;
@@ -101,7 +107,7 @@ export class SendQueue {
         recordDiagnostic({
           operation: 'queue',
           kind: 'state',
-          phase: item.status,
+          phase: item.status === 'checking' ? 'preparing' : item.status,
           correlationId: correlationId(item.id),
           count: view.items.length,
         });
@@ -114,45 +120,84 @@ export class SendQueue {
     this.listeners.forEach((l) => l(view));
     this.jobs.forEach((j) => j.wake?.());
   }
-  run(input: Input, callbacks: Callbacks): Promise<'completed' | 'stopped'> {
+  run(
+    input: Input,
+    callbacks: QueueCallbacks,
+    preflight?: Preflight,
+  ): Promise<'completed' | 'stopped'> {
+    if (preflight && this.jobs.some((job) => job.pending?.key === preflight.key))
+      return Promise.resolve('stopped');
     if (this.jobs.length >= 10) throw new Error('待发送队列已满（最多 10 条），请稍后再发送。');
-    const settings = structuredClone(input.settings),
-      route = input.route ?? settings.composer.route;
     if (!input.text.trim() || [...input.text].length > 2000)
       throw new Error('请输入 1–2000 字的内容。');
-    const invalid = validateProfile(profileFor(settings, 'tts'));
-    if (invalid) throw new Error(`${invalid} 请到设置页完善语音合成服务。`);
-    if (!(route === 'preview' ? settings.audio.previewDeviceId : settings.audio.sendDeviceId))
-      throw new Error('请先选择语音输出设备。');
-    if (route === 'send' && settings.audio.monitorEnabled && !settings.audio.previewDeviceId)
-      throw new Error('请先选择试听设备，或关闭发送时试听。');
+    if (!preflight) {
+      const { settings } = input;
+      const route = input.route ?? settings.composer.route;
+      const invalid = validateProfile(profileFor(settings, 'tts'));
+      if (invalid) throw new Error(`${invalid} 请到设置页完善语音合成服务。`);
+      if (!(route === 'preview' ? settings.audio.previewDeviceId : settings.audio.sendDeviceId))
+        throw new Error('请先选择语音输出设备。');
+      if (route === 'send' && settings.audio.monitorEnabled && !settings.audio.previewDeviceId)
+        throw new Error('请先选择试听设备，或关闭发送时试听。');
+    }
     if (!this.jobs.length) this.paused = false;
-    const promise = new Promise<'completed' | 'stopped'>((resolve) =>
-      this.jobs.push({
+    return new Promise<'completed' | 'stopped'>((resolve, reject) => {
+      const job: Job = {
         id: input.id,
-        input: {
-          ...input,
-          settings,
-          conversation: structuredClone(input.conversation ?? []),
-          translationContext: structuredClone(input.translationContext ?? []),
-        },
+        input: structuredClone(input),
         callbacks,
-        status: 'queued',
+        status: preflight ? 'checking' : 'queued',
         error: '',
         generation: 0,
         resolve,
-      }),
-    );
-    callbacks.accepted?.();
+      };
+      this.jobs.push(job);
+      if (preflight) {
+        job.pending = { key: preflight.key, ready: false, onCancel: preflight.onCancel };
+        this.emit();
+        void this.check(job, preflight.check, reject);
+      } else {
+        callbacks.accepted?.();
+        this.emit();
+        this.pump();
+      }
+    });
+  }
+  private async check(job: Job, check: Preflight['check'], reject: (error: unknown) => void) {
+    try {
+      const detection = await check();
+      if (!job.pending) return;
+      job.input.detection = detection;
+      job.pending.ready = true;
+    } catch (error) {
+      if (!job.pending) return;
+      this.jobs = this.jobs.filter((j) => j !== job);
+      reject(error);
+    }
+    this.admitChecked();
+  }
+  // Device checks may finish in parallel. A draft is only accepted once all
+  // earlier submissions have passed, failed, or been explicitly cancelled.
+  private admitChecked() {
+    for (const job of this.jobs) {
+      if (!job.pending) continue;
+      if (!job.pending.ready) break;
+      job.pending = undefined;
+      job.status = 'queued';
+      job.callbacks.accepted?.();
+    }
     this.emit();
     this.pump();
-    return promise;
+  }
+  cancelCheck(key: string) {
+    const job = this.jobs.find((j) => j.pending?.key === key);
+    if (job) void this.cancel(job.id);
   }
   private pump() {
     if (this.paused) return;
     while (this.workers < 2) {
-      const job = this.jobs.find((j) => j.status === 'queued');
-      if (!job) break;
+      const job = this.jobs.find((j) => j.pending || j.status === 'queued');
+      if (!job || job.pending) break;
       job.status = 'preparing';
       this.workers++;
       void this.process(job, job.generation);
@@ -291,6 +336,14 @@ export class SendQueue {
     });
     if (this.playing === job) this.paused = true;
     this.jobs = this.jobs.filter((j) => j !== job);
+    if (job.pending) {
+      const { onCancel } = job.pending;
+      job.pending = undefined;
+      onCancel?.();
+      job.resolve('stopped');
+      this.admitChecked();
+      return;
+    }
     job.wake?.();
     this.emit();
     await job.controller?.cancel();
@@ -319,7 +372,8 @@ export class SendQueue {
   }
   async edit(id: string, text: string) {
     const job = this.jobs.find((j) => j.id === id);
-    if (!job || this.playing === job || !text.trim() || [...text].length > 2000) return;
+    if (!job || job.pending || this.playing === job || !text.trim() || [...text].length > 2000)
+      return;
     const old = job.controller;
     if (job.status === 'failed') this.jobs = [...this.jobs.filter((j) => j !== job), job];
     job.generation++;
@@ -343,6 +397,7 @@ export class SendQueue {
   }
   async clear() {
     this.pause();
-    await Promise.allSettled(this.jobs.map((j) => this.cancel(j.id)));
+    // Remove waiting submissions first so disposal never accepts a blocked draft.
+    await Promise.allSettled([...this.jobs].reverse().map((j) => this.cancel(j.id)));
   }
 }

@@ -49,8 +49,119 @@ function fixture() {
       { id, text: id, settings, action: 'speak' },
       { accepted, translation, phase: () => {} },
     );
-  return { queue, deps, settings, playing, progress, order, enqueue, accepted, translation };
+  const submit = (
+    id: string,
+    key: string,
+    check: () => Promise<undefined>,
+    onCancel?: () => void,
+  ) =>
+    queue.run(
+      { id, text: id, settings, action: 'speak' },
+      { accepted: () => accepted(id), translation, phase: () => {} },
+      { key, check, onCancel },
+    );
+  return {
+    queue,
+    deps,
+    settings,
+    playing,
+    progress,
+    order,
+    enqueue,
+    submit,
+    accepted,
+    translation,
+  };
 }
+it('deduplicates a draft in flight, admits parallel checks in click order and keeps origins independent', async () => {
+  const f = fixture(),
+    first = deferred();
+  const slow = vi.fn(async () => {
+    await first.promise;
+    return undefined;
+  });
+  const quick = vi.fn(async () => undefined);
+  const a = f.submit('one', 'main:1', slow);
+  const duplicate = f.submit('duplicate', 'main:1', slow);
+  const b = f.submit('two', 'main:2', quick);
+  const c = f.submit('three', 'overlay:1', quick);
+  await duplicate;
+  expect(slow).toHaveBeenCalledTimes(1);
+  expect(quick).toHaveBeenCalledTimes(2);
+  expect(f.accepted).not.toHaveBeenCalled();
+  expect(f.deps.translate).not.toHaveBeenCalled();
+  expect(f.queue.snapshot().items.map((j) => j.id)).toEqual(['one', 'two', 'three']);
+  first.resolve();
+  await vi.waitFor(() => expect(f.order).toEqual(['one:0']));
+  expect(f.accepted.mock.calls).toEqual([['one'], ['two'], ['three']]);
+  f.playing.get('one:0')!.resolve();
+  await a;
+  await vi.waitFor(() => expect(f.order).toEqual(['one:0', 'two:0']));
+  f.playing.get('two:0')!.resolve();
+  await b;
+  await vi.waitFor(() => expect(f.order).toEqual(['one:0', 'two:0', 'three:0']));
+  f.playing.get('three:0')!.resolve();
+  await c;
+});
+it('releases later submissions after failed checks and allows retrying the same draft', async () => {
+  const f = fixture(),
+    first = deferred();
+  const bad = f.submit('bad', 'main:1', async () => {
+    await first.promise;
+    throw new Error('output disconnected');
+  });
+  const good = f.submit('good', 'main:2', async () => undefined);
+  first.resolve();
+  await expect(bad).rejects.toThrow('disconnected');
+  await vi.waitFor(() => expect(f.order).toEqual(['good:0']));
+  expect(f.accepted.mock.calls).toEqual([['good']]);
+  const retry = f.submit('retry', 'main:1', async () => undefined);
+  await vi.waitFor(() => expect(f.accepted).toHaveBeenLastCalledWith('retry'));
+  await f.queue.clear();
+  await Promise.all([good, retry]);
+});
+it('cancels pending checks without clearing their drafts or reviving late results', async () => {
+  const f = fixture(),
+    first = deferred(),
+    cancelled = vi.fn();
+  const a = f.submit(
+    'one',
+    'recording:1',
+    async () => {
+      await first.promise;
+      return undefined;
+    },
+    cancelled,
+  );
+  const b = f.submit('two', 'main:2', async () => undefined);
+  await Promise.resolve();
+  await f.queue.edit('one', 'replacement');
+  expect(f.queue.snapshot().items[0]).toMatchObject({ text: 'one', status: 'checking' });
+  f.queue.cancelCheck('recording:1');
+  expect(await a).toBe('stopped');
+  expect(cancelled).toHaveBeenCalledTimes(1);
+  first.resolve();
+  await vi.waitFor(() => expect(f.order).toEqual(['two:0']));
+  expect(f.accepted.mock.calls).toEqual([['two']]);
+  f.playing.get('two:0')!.resolve();
+  await b;
+});
+it('never admits checked drafts while disposing a queue waiting for the first check', async () => {
+  const f = fixture(),
+    first = deferred();
+  const a = f.submit('one', 'main:1', async () => {
+    await first.promise;
+    return undefined;
+  });
+  const b = f.submit('two', 'main:2', async () => undefined);
+  await Promise.resolve();
+  await f.queue.clear();
+  first.resolve();
+  await Promise.all([a, b]);
+  expect(f.accepted).not.toHaveBeenCalled();
+  expect(f.queue.busy).toBe(false);
+  expect(f.deps.translate).not.toHaveBeenCalled();
+});
 it('accepts multiple messages, prefetches only the next one, and serializes output', async () => {
   const f = fixture();
   const results = [f.enqueue('one'), f.enqueue('two'), f.enqueue('three')];

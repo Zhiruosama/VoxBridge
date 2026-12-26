@@ -46,6 +46,7 @@ export default function SendQueueControls({
   if (!view.items.length) return null;
   const hasFailure = view.items.some((item) => item.status === 'failed');
   const labels: Record<string, string> = {
+    checking: '正在检查…',
     queued: '待处理',
     preparing: '准备中',
     detecting: '识别语言',
@@ -148,7 +149,7 @@ export default function SendQueueControls({
                         </>
                       )}
                       <div className="queue-item-actions">
-                        {!item.active && (
+                        {!item.active && item.status !== 'checking' && (
                           <button
                             aria-description={t('已合成的内容修改后需要重新合成，可能计费')}
                             onClick={() => {

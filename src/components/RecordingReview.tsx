@@ -38,7 +38,7 @@ export default function RecordingReview({
       aria-labelledby="recording-review-heading"
       onCancel={(event) => {
         event.preventDefault();
-        if (!pending) onCancel();
+        onCancel();
       }}
     >
       <h2 id="recording-review-heading">{t('有未发送的草稿，请确认发送内容')}</h2>
@@ -52,9 +52,7 @@ export default function RecordingReview({
       </label>
       {error && <p role="alert">{t(error)}</p>}
       <footer>
-        <button disabled={pending} onClick={onCancel}>
-          {t('取消')}
-        </button>
+        <button onClick={onCancel}>{t('取消')}</button>
         <button disabled={pending} className="primary" onClick={() => send('recording')}>
           {t('只发送本次录音')}
         </button>
